@@ -1,16 +1,19 @@
 "use client";
 
 import { use, useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowLeft, Phone, Mail, FileText, Clock, Upload,
+  ArrowLeft, Phone, Mail, FileText, Upload,
   CheckCircle, Loader2, Edit3, CheckCircle2, AlertCircle,
-  Plus, MessageSquare, DollarSign, Activity, FileCheck, Download
+  Plus, MessageSquare, Activity, FileCheck, Download,
+  Trash
 } from "lucide-react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { toast } from "sonner";
 
 const tabs = ["Overview", "Documents", "Timeline"];
 
@@ -26,6 +29,7 @@ const LEAD_STATUS_OPTIONS = [
 
 export default function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const router = useRouter();
 
   // States
   const [activeTab, setActiveTab] = useState("Overview");
@@ -42,6 +46,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
   // Form edit states — keys mirror the API schema (LeadValidationSchema)
   const [editForm, setEditForm] = useState({
@@ -426,6 +431,26 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
+  const handleDeleteLead = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/leads/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        toast.success("Lead deleted successfully.");
+        setIsDeleteOpen(false);
+        router.push("/leads");
+      } else {
+        toast.error("Failed to delete lead.");
+      }
+    } catch {
+      toast.error("An unexpected error occurred.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <AppLayout title="Lead Details">
@@ -494,6 +519,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
             >
               <CheckCircle size={14} />
               Update Status
+            </button>
+            <button
+              onClick={() => setIsDeleteOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-red-500 text-white rounded-xl text-sm font-bold hover:bg-red-600 active:scale-95 transition-all shadow-sm"
+            >
+              <Trash size={14} />
+              Delete User
             </button>
           </div>
         </div>
@@ -1072,6 +1104,51 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
             </motion.div>
           </div>
         )}
+
+        {/* DELETE CONFIRMATION MODAL */}
+        {isDeleteOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-white border border-[#E5E7EB] w-full max-w-xl rounded-2xl shadow-xl overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex-col justify-between items-center">
+                <h3 className="font-bold text-sm text-[#111827] mb-4">Are you sure you want to delete this lead?  Once you have deleted, you can&apos;t recover it.</h3>
+
+                <div className="flex gap-2 pt-2">
+
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setIsDeleteOpen(false)}
+                    className="px-4 py-2 border border-[#CBD5E1] text-[#374151] rounded-xl hover:bg-gray-50 font-bold disabled:opacity-50 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleDeleteLead}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-all"
+                  >
+                    {saving ? (
+                      <>
+                        <Loader2 size={12} className="animate-spin" />
+                        Deleting...
+                      </>
+                    ) : (
+                      "Delete"
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              
+            </motion.div>
+          </div>
+        )}
+
       </motion.div>
     </AppLayout>
   );
