@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Folder, FileText, Image, Upload, Download, Search, ChevronRight, Loader2 } from "lucide-react";
+import { Folder, FileText, Image, Upload, Download, Search, ChevronRight, Loader2, Trash } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import Link from "next/link";
+import { toast } from "sonner";
 
 const folderCategories = ["KYC", "Loan Application", "Other"];
 
@@ -16,6 +17,8 @@ export default function FilesPage() {
   const [loading, setLoading] = useState(true);
   const [selectedFolder, setSelectedFolder] = useState("KYC");
   const [search, setSearch] = useState("");
+  const [documentToDelete, setDocumentToDelete] = useState<any | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
 
   // Load all leads first
   useEffect(() => {
@@ -67,6 +70,29 @@ export default function FilesPage() {
       d.folder === selectedFolder &&
       d.name.toLowerCase().includes(search.toLowerCase())
   );
+
+  const handleDeleteDocument = async () => {
+    if (!documentToDelete || !selectedLead) return;
+    setDeletingDoc(true);
+    try {
+      const leadId = selectedLead._id || selectedLead.id;
+      const res = await fetch(`/api/leads/${leadId}/documents/${documentToDelete._id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        toast.success("Document deleted successfully.");
+        setDocuments((prev) => prev.filter((d) => d._id !== documentToDelete._id));
+        setDocumentToDelete(null);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Failed to delete document.");
+      }
+    } catch {
+      toast.error("An unexpected error occurred while deleting document.");
+    } finally {
+      setDeletingDoc(false);
+    }
+  };
 
   return (
     <AppLayout title="File Repository">
@@ -231,6 +257,17 @@ export default function FilesPage() {
                                 >
                                   <Download size={14} className="text-[#6B7280]" />
                                 </a>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDocumentToDelete(file);
+                                  }}
+                                  className="p-1.5 bg-[#F3F4F6] hover:bg-red-50 text-[#6B7280] hover:text-red-600 rounded-lg transition-colors flex items-center justify-center border border-gray-200"
+                                  title="Delete file"
+                                >
+                                  <Trash size={14} />
+                                </button>
                               </>
                             )}
                           </div>
@@ -265,6 +302,52 @@ export default function FilesPage() {
                 )}
               </AnimatePresence>
             </div>
+          </div>
+        )}
+        {/* DELETE DOCUMENT CONFIRMATION MODAL */}
+        {documentToDelete && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-white border border-[#E5E7EB] w-full max-w-md rounded-2xl shadow-xl overflow-hidden"
+            >
+              <div className="p-5">
+                <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-3 border border-red-100">
+                  <Trash size={18} />
+                </div>
+                <h3 className="font-bold text-base text-[#111827] mb-1">Delete File</h3>
+                <p className="text-xs text-[#6B7280] leading-relaxed mb-4">
+                  Are you sure you want to delete <span className="font-semibold text-[#111827]">&quot;{documentToDelete.name}&quot;</span>? Once deleted, this document cannot be recovered.
+                </p>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#F3F4F6]">
+                  <button
+                    type="button"
+                    disabled={deletingDoc}
+                    onClick={() => setDocumentToDelete(null)}
+                    className="px-4 py-2 border border-[#CBD5E1] text-[#374151] rounded-xl hover:bg-gray-50 text-xs font-bold disabled:opacity-50 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingDoc}
+                    onClick={handleDeleteDocument}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-all"
+                  >
+                    {deletingDoc ? (
+                      <>
+                        <Loader2 size={12} className="animate-spin" />
+                        Deleting...
+                      </>
+                    ) : (
+                      "Delete"
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
           </div>
         )}
       </motion.div>

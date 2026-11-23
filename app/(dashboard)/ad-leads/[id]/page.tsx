@@ -5,12 +5,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, Phone, Mail, FileText, Clock, Upload,
   CheckCircle, Loader2, Edit3, CheckCircle2, AlertCircle,
-  Plus, MessageSquare, DollarSign, Activity, FileCheck, Download
+  Plus, MessageSquare, DollarSign, Activity, FileCheck, Download,
+  Trash
 } from "lucide-react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { toast } from "sonner";
 
 const tabs = ["Overview", "Documents", "Timeline"];
 
@@ -32,6 +34,8 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [documentToDelete, setDocumentToDelete] = useState<any | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
 
   // Form edit states — keys mirror the API schema (LeadValidationSchema)
   const [editForm, setEditForm] = useState({
@@ -354,6 +358,29 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
+  const handleDeleteDocument = async () => {
+    if (!documentToDelete) return;
+    setDeletingDoc(true);
+    try {
+      const res = await fetch(`/api/leads/${id}/documents/${documentToDelete._id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        toast.success("Document deleted successfully.");
+        setDocuments((prev) => prev.filter((d) => d._id !== documentToDelete._id));
+        setDocumentToDelete(null);
+        await fetchActivities();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Failed to delete document.");
+      }
+    } catch {
+      toast.error("An unexpected error occurred while deleting document.");
+    } finally {
+      setDeletingDoc(false);
+    }
+  };
+
   const handleCommissionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -590,24 +617,34 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                         {files.length > 0 ? (
                           <ul className="space-y-2.5">
                             {files.map((file) => (
-                              <li key={file._id} className="flex items-start justify-between gap-2 text-xs text-[#374151] p-2 bg-white border border-[#E5E7EB] rounded-xl shadow-2xs group/item">
-                                <div className="flex gap-2 overflow-hidden">
+                              <li key={file._id} className="flex items-start justify-between gap-2 text-xs text-[#374151] p-2 bg-white border border-[#E5E7EB] rounded-xl shadow-2xs group/item hover:border-gray-300 transition-colors">
+                                <div className="flex gap-2 overflow-hidden flex-1 min-w-0">
                                   <CheckCircle2 size={13} className="text-emerald-500 mt-0.5 flex-shrink-0" />
-                                  <div className="overflow-hidden">
+                                  <div className="overflow-hidden min-w-0">
                                     <p className="font-semibold truncate text-[#111827]" title={file.name}>{file.name}</p>
                                     <p className="text-[10px] text-[#9CA3AF] mt-0.5">By {file.uploadedBy} · {new Date(file.createdAt).toLocaleDateString("en-IN")}</p>
                                   </div>
                                 </div>
-                                {file.url && (
-                                  <a
-                                    href={file.url}
-                                    download={file.name}
-                                    className="p-1.5 bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-lg transition-colors ml-auto flex-shrink-0 flex items-center justify-center"
-                                    title="Download document"
+                                <div className="flex items-center gap-1 flex-shrink-0 ml-1">
+                                  {file.url && (
+                                    <a
+                                      href={file.url}
+                                      download={file.name}
+                                      className="p-1.5 bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#6B7280] hover:text-[#111827] rounded-lg transition-colors flex items-center justify-center"
+                                      title="Download document"
+                                    >
+                                      <Download size={12} />
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setDocumentToDelete(file)}
+                                    className="p-1.5 bg-[#F3F4F6] hover:bg-red-50 text-[#6B7280] hover:text-red-600 rounded-lg transition-colors flex items-center justify-center"
+                                    title="Delete document"
                                   >
-                                    <Download size={12} className="text-[#6B7280]" />
-                                  </a>
-                                )}
+                                    <Trash size={12} />
+                                  </button>
+                                </div>
                               </li>
                             ))}
                           </ul>
@@ -1034,6 +1071,53 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+
+        {/* DELETE DOCUMENT CONFIRMATION MODAL */}
+        {documentToDelete && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-white border border-[#E5E7EB] w-full max-w-md rounded-2xl shadow-xl overflow-hidden"
+            >
+              <div className="p-5">
+                <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-3 border border-red-100">
+                  <Trash size={18} />
+                </div>
+                <h3 className="font-bold text-base text-[#111827] mb-1">Delete Document</h3>
+                <p className="text-xs text-[#6B7280] leading-relaxed mb-4">
+                  Are you sure you want to delete <span className="font-semibold text-[#111827]">&quot;{documentToDelete.name}&quot;</span>? Once deleted, this document cannot be recovered.
+                </p>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#F3F4F6]">
+                  <button
+                    type="button"
+                    disabled={deletingDoc}
+                    onClick={() => setDocumentToDelete(null)}
+                    className="px-4 py-2 border border-[#CBD5E1] text-[#374151] rounded-xl hover:bg-gray-50 text-xs font-bold disabled:opacity-50 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingDoc}
+                    onClick={handleDeleteDocument}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-all"
+                  >
+                    {deletingDoc ? (
+                      <>
+                        <Loader2 size={12} className="animate-spin" />
+                        Deleting...
+                      </>
+                    ) : (
+                      "Delete"
+                    )}
+                  </button>
+                </div>
+              </div>
             </motion.div>
           </div>
         )}
