@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Shield, User, Mail, Lock, UserCog, ArrowRight, Loader2, Sparkles, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import { register } from "@/app/actions/auth";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export function RegisterForm() {
   const [state, formAction, isPending] = useActionState(register, null);
@@ -49,7 +50,10 @@ export function RegisterForm() {
       </div>
 
       {/* Register Form Column */}
-      <div className="flex-1 flex flex-col justify-center p-6 sm:p-12 lg:p-20 bg-white">
+      <div className="relative flex-1 flex flex-col justify-center p-6 sm:p-12 lg:p-20 bg-white dark:bg-[#0B1120] transition-colors">
+        <div className="absolute top-6 right-6">
+          <ThemeToggle />
+        </div>
         <div className="mx-auto w-full max-w-md space-y-8">
           {/* Header */}
           <div className="space-y-2.5 text-left">

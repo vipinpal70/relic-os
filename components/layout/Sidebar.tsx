@@ -72,22 +72,22 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
       <aside
         style={{ width: "var(--sidebar-width)" }}
-        className={`fixed top-0 left-0 h-full bg-white border-r border-[#E5E7EB] flex flex-col z-40 transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed top-0 left-0 h-full bg-white dark:bg-[#111827] border-r border-[#E5E7EB] dark:border-slate-800 flex flex-col z-40 transition-all duration-300 lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         {/* Logo */}
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-[#E5E7EB]">
+        <div className="flex items-center gap-3 px-6 py-4 border-b border-[#E5E7EB] dark:border-slate-800">
           <div className="w-9 h-9 rounded-xl gradient-blue flex items-center justify-center">
             <Shield className="w-5 h-5 text-white" />
           </div>
           <div className="flex-1">
-            <span className="text-base font-sans font-semibold text-[#111827]">{isPartner ? "Relic Pro" : "Relic One"}</span>
-            <p className="text-xs text-[#9CA3AF]">{isPartner ? "Partner Portal" : "Loan Management"}</p>
+            <span className="text-base font-sans font-semibold text-[#111827] dark:text-slate-100">{isPartner ? "Relic Pro" : "Relic One"}</span>
+            <p className="text-xs text-[#9CA3AF] dark:text-slate-400">{isPartner ? "Partner Portal" : "Loan Management"}</p>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 lg:hidden"
+            className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg text-gray-500 dark:text-slate-400 lg:hidden"
             aria-label="Close menu"
           >
             <X size={18} />
@@ -114,14 +114,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </nav>
 
         {/* User profile */}
-        <div className="px-3 py-4 border-t border-[#E5E7EB]">
+        <div className="px-3 py-4 border-t border-[#E5E7EB] dark:border-slate-800">
           <div
             onClick={() => logout()}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[#F7F8FA] transition-colors cursor-pointer group"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[#F7F8FA] dark:hover:bg-slate-800 transition-colors cursor-pointer group"
             title="Click to logout"
           >
-            <span className="text-red-500 group-hover:text-red-700 transition-colors">Logout</span>
-            <LogOut className="w-4 h-4 text-red-500 group-hover:text-red-700 transition-colors" />
+            <span className="text-red-500 group-hover:text-red-700 dark:group-hover:text-red-400 transition-colors">Logout</span>
+            <LogOut className="w-4 h-4 text-red-500 group-hover:text-red-700 dark:group-hover:text-red-400 transition-colors" />
           </div>
         </div>
       </aside>

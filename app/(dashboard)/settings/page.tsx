@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Settings, Bell, Link as LinkIcon, RefreshCw, Loader2, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const tabs = [
   { id: "general", label: "General", icon: Settings },
@@ -239,8 +240,19 @@ export default function SettingsPage() {
           {/* Content */}
           <div className="space-y-4">
             {tab === "general" && (
-              <div className="card p-6">
-                <h3 className="text-base font-semibold text-[#111827] mb-5">General Settings</h3>
+              <>
+                <div className="card p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-base font-semibold text-[#111827]">Appearance</h3>
+                      <p className="text-xs text-[#6B7280] mt-0.5">Choose between light and dark interface themes</p>
+                    </div>
+                    <ThemeToggle variant="segmented" />
+                  </div>
+                </div>
+
+                <div className="card p-6">
+                  <h3 className="text-base font-semibold text-[#111827] mb-5">General Settings</h3>
 
                 {loadingGeneral ? (
                   <div className="flex flex-col items-center justify-center py-10 gap-2">
@@ -321,7 +333,8 @@ export default function SettingsPage() {
                     </button>
                   </form>
                 )}
-              </div>
+                </div>
+              </>
             )}
 
             {tab === "notifications" && (

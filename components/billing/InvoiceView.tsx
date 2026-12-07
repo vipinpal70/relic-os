@@ -26,7 +26,7 @@ export function InvoiceView({ invoice }: { invoice: Invoice }) {
     .join(", ");
 
   return (
-    <div className="relative bg-white shadow-lg print:shadow-none rounded-xl print:rounded-none p-8 sm:p-10 text-[#111827] overflow-hidden">
+    <div className="theme-preserve relative bg-white shadow-lg print:shadow-none rounded-xl print:rounded-none p-8 sm:p-10 text-[#111827] overflow-hidden">
       {invoice.status === "Cancelled" && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
           <span className="text-7xl font-black text-red-500/20 border-8 border-red-500/20 rounded-2xl px-10 py-4 -rotate-12 tracking-widest">

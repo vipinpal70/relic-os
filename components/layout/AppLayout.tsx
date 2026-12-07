@@ -31,7 +31,7 @@ export function AppLayout({ children, title }: AppLayoutProps) {
   if (blocked) return null;
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA]">
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#0B1120] transition-colors">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <Header title={title} onMenuClick={() => setSidebarOpen(true)} />
       <main

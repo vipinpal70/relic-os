@@ -15,7 +15,7 @@ export function RecentActivity({ data }: RecentActivityProps) {
   const items = data || recentActivity;
   return (
     <div className="card p-5">
-      <h3 className="text-sm font-semibold text-[#111827] mb-4">Recent Activity</h3>
+      <h3 className="text-sm font-semibold text-[#111827] dark:text-slate-100 mb-4">Recent Activity</h3>
       <div className="space-y-3">
         {items.map((item: any, i: number) => {
           const Icon = iconMap[item.icon] ?? ArrowRight;
@@ -34,8 +34,8 @@ export function RecentActivity({ data }: RecentActivityProps) {
                 <Icon size={14} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-[#374151] leading-snug">{item.message}</p>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">{item.time}</p>
+                <p className="text-sm text-[#374151] dark:text-slate-300 leading-snug">{item.message}</p>
+                <p className="text-xs text-[#9CA3AF] dark:text-slate-500 mt-0.5">{item.time}</p>
               </div>
             </motion.div>
           );

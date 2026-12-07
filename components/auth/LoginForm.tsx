@@ -5,6 +5,7 @@ import { Shield, Mail, Lock, ArrowRight, Loader2, Sparkles, TrendingUp, CheckCir
 import { login } from "@/app/actions/auth";
 import logo from "@/public/rws.png"
 import Image from "next/image";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export function LoginForm() {
   const [state, formAction, isPending] = useActionState(login, null);
@@ -54,7 +55,10 @@ export function LoginForm() {
       </div>
 
       {/* Auth Form Column */}
-      <div className="flex-1 flex flex-col justify-center p-6 sm:p-12 lg:p-20 bg-white">
+      <div className="relative flex-1 flex flex-col justify-center p-6 sm:p-12 lg:p-20 bg-white dark:bg-[#0B1120] transition-colors">
+        <div className="absolute top-6 right-6">
+          <ThemeToggle />
+        </div>
         <div className="mx-auto w-full max-w-md space-y-8">
           {/* Header */}
           <div className="space-y-2.5 text-left">

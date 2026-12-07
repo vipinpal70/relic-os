@@ -188,7 +188,7 @@ function AdminAdLeadsPage() {
               <RefreshCw size={15} className="text-[#2563EB]" />
             )}
             <span className="text-xs text-[#1E3A8A] font-medium leading-relaxed">
-              <strong>Sync Status:</strong> {getSyncStatusText()}
+              <strong>Sync Status:</strong> <span className="text-blue-500">{getSyncStatusText()}</span>
             </span>
           </div>
           {integration?.isActive && (

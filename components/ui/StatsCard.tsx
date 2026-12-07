@@ -24,12 +24,12 @@ export function StatsCard({ title, value, change, icon: Icon, gradientClass, pre
         <Icon className="w-6 h-6 text-white" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-medium text-[#6B7280] uppercase tracking-wide truncate">{title}</p>
-        <p className="text-xl font-bold text-[#111827] mt-0.5">
+        <p className="text-xs font-medium text-[#6B7280] dark:text-slate-400 uppercase tracking-wide truncate">{title}</p>
+        <p className="text-xl font-bold text-[#111827] dark:text-slate-100 mt-0.5">
           {prefix}{typeof value === "number" ? value.toLocaleString("en-IN") : value}{suffix}
         </p>
         {change !== undefined && (
-          <p className={`text-xs mt-0.5 font-medium ${change >= 0 ? "text-green-600" : "text-red-500"}`}>
+          <p className={`text-xs mt-0.5 font-medium ${change >= 0 ? "text-green-600 dark:text-emerald-400" : "text-red-500 dark:text-rose-400"}`}>
             {change >= 0 ? "↑" : "↓"} {Math.abs(change)}% vs last month
           </p>
         )}
