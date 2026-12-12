@@ -38,7 +38,9 @@ function AdminLeadsPage() {
 
   const fetchLeads = async () => {
     try {
-      const res = await fetch("/api/leads");
+      // The API returns 10 rows by default. Load everything so that filters,
+      // export and pagination below all work on the complete list.
+      const res = await fetch("/api/leads?limit=10000");
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data : []);
@@ -195,7 +197,14 @@ function AdminLeadsPage() {
             <p className="text-sm text-[#474569] font-medium">Loading database leads...</p>
           </div>
         ) : (
-          <LeadTable leads={filtered} />
+          <LeadTable
+            // Remount on filter change so the table goes back to page 1
+            key={JSON.stringify([search, status, bankFilter, corporateFilter, loanTypeFilter])}
+            leads={filtered}
+            onStatusChange={(id, newStatus) =>
+              setLeadsList((list) => list.map((l) => (l.id === id ? { ...l, status: newStatus } : l)))
+            }
+          />
         )}
 
         <AddLeadModal

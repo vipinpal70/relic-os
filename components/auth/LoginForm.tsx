@@ -71,8 +71,8 @@ export function LoginForm() {
                 <p className="text-[10px] text-[#9CA3AF] tracking-wider uppercase font-semibold">Loan Management</p>
               </div>
             </div>
-            <h2 className="text-3xl font-bold text-[#111827] tracking-tight">Sign In</h2>
-            <p className="text-sm text-[#6B7280]">
+            <h2 className="text-2xl md:text-3xl font-bold text-[#111827] tracking-tight">Sign In</h2>
+            <p className="text-xs md:text-sm text-[#6B7280]">
               Welcome back! Access your workspace and manage active files.
             </p>
           </div>
@@ -139,7 +139,7 @@ export function LoginForm() {
             <button
               type="submit"
               disabled={isPending}
-              className="w-full flex items-center justify-center gap-2 py-3 bg-[#2563EB] text-white rounded-xl text-sm font-semibold hover:bg-[#1D4ED8] active:bg-[#1E40AF] disabled:opacity-75 disabled:cursor-not-allowed shadow-md shadow-blue-100 hover:shadow-lg transition-all"
+              className="w-full flex items-center justify-center gap-2 py-3 bg-[#2563EB] text-white rounded-xl text-sm font-semibold hover:bg-[#1D4ED8] active:bg-[#1E40AF] disabled:opacity-75 disabled:cursor-not-allowed shadow-md hover:shadow-lg transition-all"
             >
               {isPending ? (
                 <>

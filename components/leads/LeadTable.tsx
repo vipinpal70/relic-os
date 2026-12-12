@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { Eye, MoreHorizontal, Loader2 } from "lucide-react";
+import { Eye, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 
 interface Lead {
@@ -21,6 +21,19 @@ interface Lead {
 
 interface LeadTableProps {
   leads: Lead[];
+  onStatusChange: (leadId: string, status: string) => void;
+}
+
+const PAGE_SIZE = 10;
+
+// First, last and the pages around the current one; "…" marks a gap
+function getPageItems(current: number, total: number): (number | "…")[] {
+  const items: (number | "…")[] = [];
+  for (let p = 1; p <= total; p++) {
+    if (p === 1 || p === total || Math.abs(p - current) <= 1) items.push(p);
+    else if (items[items.length - 1] !== "…") items.push("…");
+  }
+  return items;
 }
 
 export const LEAD_STATUS_OPTIONS = [
@@ -36,9 +49,10 @@ export const LEAD_STATUS_OPTIONS = [
 interface StatusSelectProps {
   leadId: string;
   initialStatus: string;
+  onStatusChange: (leadId: string, status: string) => void;
 }
 
-function StatusSelect({ leadId, initialStatus }: StatusSelectProps) {
+function StatusSelect({ leadId, initialStatus, onStatusChange }: StatusSelectProps) {
   const [status, setStatus] = useState(initialStatus);
   const [updating, setUpdating] = useState(false);
 
@@ -75,6 +89,7 @@ function StatusSelect({ leadId, initialStatus }: StatusSelectProps) {
       });
       if (res.ok) {
         setStatus(newStatus);
+        onStatusChange(leadId, newStatus);
       } else {
         const errData = await res.json();
         alert(errData.error || "Failed to update status.");
@@ -117,7 +132,14 @@ function StatusSelect({ leadId, initialStatus }: StatusSelectProps) {
   );
 }
 
-export function LeadTable({ leads }: LeadTableProps) {
+export function LeadTable({ leads, onStatusChange }: LeadTableProps) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(leads.length / PAGE_SIZE));
+  // Clamp in case the list shrank (e.g. a status change removed a filtered row)
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const pageLeads = leads.slice(start, start + PAGE_SIZE);
+
   return (
     <div className="card overflow-hidden">
       <div className="overflow-x-auto">
@@ -138,7 +160,7 @@ export function LeadTable({ leads }: LeadTableProps) {
             </tr>
           </thead>
           <tbody>
-            {leads.map((lead, i) => (
+            {pageLeads.map((lead, i) => (
               <motion.tr
                 key={lead.id}
                 initial={{ opacity: 0 }}
@@ -159,7 +181,7 @@ export function LeadTable({ leads }: LeadTableProps) {
                 <td className="text-[#374151]">{lead.corporate || "—"}</td>
                 <td className="text-right font-semibold text-[#111827]">{formatCurrency(lead.loan_amount)}</td>
                 <td>
-                  <StatusSelect leadId={lead.id} initialStatus={lead.status} />
+                  <StatusSelect leadId={lead.id} initialStatus={lead.status} onStatusChange={onStatusChange} />
                 </td>
                 <td className="text-[#374151]">{lead.assigned_user || "—"}</td>
                 <td className="text-[#9CA3AF] text-xs">
@@ -187,18 +209,47 @@ export function LeadTable({ leads }: LeadTableProps) {
       )}
 
       {/* Pagination */}
-      <div className="px-4 py-3 border-t border-[#F3F4F6] flex items-center justify-between">
-        <p className="text-xs text-[#6B7280]">Showing {leads.length} results</p>
+      <div className="px-4 py-3 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-[#6B7280]">
+          {leads.length === 0
+            ? "Showing 0 results"
+            : `Showing ${start + 1}–${start + pageLeads.length} of ${leads.length} results`}
+        </p>
         <div className="flex items-center gap-1">
-          {[1, 2, 3].map((p) => (
-            <button
-              key={p}
-              className={`w-7 h-7 rounded-md text-xs font-medium transition-colors ${p === 1 ? "bg-[#2563EB] text-white" : "text-[#6B7280] hover:bg-[#F3F4F6]"
-                }`}
-            >
-              {p}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setPage(currentPage - 1)}
+            disabled={currentPage === 1}
+            aria-label="Previous page"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-[#6B7280] hover:bg-[#F3F4F6] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          {getPageItems(currentPage, totalPages).map((p, i) =>
+            p === "…" ? (
+              <span key={`gap-${i}`} className="px-1 text-xs text-[#9CA3AF]">…</span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPage(p)}
+                aria-current={p === currentPage ? "page" : undefined}
+                className={`min-w-7 h-7 px-1 rounded-md text-xs font-medium transition-colors ${p === currentPage ? "bg-[#2563EB] text-white" : "text-[#6B7280] hover:bg-[#F3F4F6]"
+                  }`}
+              >
+                {p}
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            onClick={() => setPage(currentPage + 1)}
+            disabled={currentPage === totalPages}
+            aria-label="Next page"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-[#6B7280] hover:bg-[#F3F4F6] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ChevronRight size={14} />
+          </button>
         </div>
       </div>
     </div>
