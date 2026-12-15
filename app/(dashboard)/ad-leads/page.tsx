@@ -9,6 +9,7 @@ import { LeadFilters } from "@/components/leads/LeadFilters";
 import { AdLeadTable } from "@/components/leads/AdLeadTable";
 import { useSession } from "@/components/providers/SessionProvider";
 import { PartnerLeadsView } from "@/components/partner/PartnerLeadsView";
+import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
 
 interface IntegrationConfig {
   googleSheetUrl: string;
@@ -121,11 +122,14 @@ function AdminAdLeadsPage() {
     return ["All", ...Array.from(new Set(corporates))];
   }, [leadsList]);
 
+  const { loanTypes: activeLoanTypes } = useLoanTypes("Active");
+
+  // All active loan types, plus any type already used by a lead (e.g. since deactivated)
   const uniqueLoanTypes = useMemo(() => {
     if (!Array.isArray(leadsList)) return ["All"];
-    const types = leadsList.map((l) => l.loan_type).filter(Boolean);
+    const types = [...activeLoanTypes.map((t) => t.name), ...leadsList.map((l) => l.loan_type)].filter(Boolean);
     return ["All", ...Array.from(new Set(types))];
-  }, [leadsList]);
+  }, [leadsList, activeLoanTypes]);
 
   const filtered = useMemo(() => {
     if (!Array.isArray(leadsList)) return [];

@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatCurrency, formatDate, toYMD } from "@/lib/utils";
 import { useSession } from "@/components/providers/SessionProvider";
 import { toast } from "sonner";
+import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
 
 const tabs = ["Overview", "Documents", "Timeline"];
 
@@ -34,6 +35,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
   // States
   const [activeTab, setActiveTab] = useState("Overview");
+  const { loanTypes: activeLoanTypes } = useLoanTypes("Active");
   const [lead, setLead] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -873,12 +875,12 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       onChange={(e) => setEditForm({ ...editForm, loanType: e.target.value })}
                       className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827] bg-white cursor-pointer"
                     >
-                      <option value="Home Loan">Home Loan</option>
-                      <option value="Business Loan">Business Loan</option>
-                      <option value="Personal Loan">Personal Loan</option>
-                      <option value="Car Loan">Car Loan</option>
-                      <option value="Education Loan">Education Loan</option>
-                      <option value="Mortgage Loan">Mortgage Loan</option>
+                      {!activeLoanTypes.some((t) => t.name === editForm.loanType) && editForm.loanType && (
+                        <option value={editForm.loanType}>{editForm.loanType}</option>
+                      )}
+                      {activeLoanTypes.map((t) => (
+                        <option key={t._id} value={t.name}>{t.name}</option>
+                      ))}
                     </select>
                   </div>
 

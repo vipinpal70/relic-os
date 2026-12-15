@@ -1,10 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Bell, CheckCheck, UserPlus, FileText, CheckCircle, Upload, ArrowRight } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { notifications } from "@/lib/data";
 
 const iconMap: Record<string, React.ElementType> = {
   "Lead Assigned": UserPlus,
@@ -28,15 +27,32 @@ const iconColors: Record<string, string> = {
   "Lead Rejected": "#B91C1C",
 };
 
-export default function NotificationsPage() {
-  const [notifs, setNotifs] = useState(notifications);
+interface Notif { id: string; title: string; message: string; is_read: boolean; created_at: string }
 
-  const markAllRead = () => setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
-  const markRead = (id: string) => setNotifs((prev) => prev.map((n) => n.id === id ? { ...n, is_read: true } : n));
+export default function NotificationsPage() {
+  const [notifs, setNotifs] = useState<Notif[]>([]);
+
+  useEffect(() => {
+    fetch("/api/notifications")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((items: any[]) =>
+        setNotifs(items.map((n) => ({ id: n._id, title: n.title, message: n.message, is_read: n.isRead, created_at: n.createdAt })))
+      )
+      .catch(() => setNotifs([]));
+  }, []);
+
+  const markAllRead = () => {
+    setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) });
+  };
+  const markRead = (id: string) => {
+    setNotifs((prev) => prev.map((n) => n.id === id ? { ...n, is_read: true } : n));
+    fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+  };
 
   const unread = notifs.filter((n) => !n.is_read);
-  const today = notifs.filter((n) => new Date(n.created_at).toDateString() === new Date("2024-06-28").toDateString());
-  const earlier = notifs.filter((n) => new Date(n.created_at).toDateString() !== new Date("2024-06-28").toDateString());
+  const today = notifs.filter((n) => new Date(n.created_at).toDateString() === new Date().toDateString());
+  const earlier = notifs.filter((n) => new Date(n.created_at).toDateString() !== new Date().toDateString());
 
   function NotifGroup({ title, items }: { title: string; items: typeof notifs }) {
     if (items.length === 0) return null;

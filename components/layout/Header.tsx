@@ -1,6 +1,5 @@
 "use client";
 import { Bell, Search, Menu } from "lucide-react";
-import { notifications } from "@/lib/data";
 import { useSession } from "@/components/providers/SessionProvider";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -10,7 +9,6 @@ interface HeaderProps {
 }
 
 export function Header({ title, onMenuClick }: HeaderProps) {
-  const unread = notifications.filter((n) => !n.is_read).length;
   const { user } = useSession();
 
   const initials = user?.name

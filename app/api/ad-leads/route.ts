@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       email: email || "no-email@relicos.com",
       phone,
       loanAmount: parseFloat(loanAmount),
-      loanType: loanType || "Home Loan",
+      loanType: loanType || "Unspecified",
       status: "New",
       createdBy: user.name,
       updatedBy: user.name,

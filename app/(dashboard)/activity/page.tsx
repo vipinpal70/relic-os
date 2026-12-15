@@ -1,47 +1,80 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, Filter } from "lucide-react";
+import { Search, Loader2 } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { activityLogs } from "@/lib/data";
 
-const modules = ["All", "Leads", "Documents", "Invoice", "Commission", "Team"];
+const modules: { label: string; value: string }[] = [
+  { label: "All", value: "All" },
+  { label: "Leads", value: "Lead" },
+  { label: "Ad Leads", value: "AdLead" },
+  { label: "Banks", value: "Bank" },
+  { label: "Partners", value: "ChannelPartner" },
+  { label: "Corporates", value: "Corporate" },
+  { label: "Commission", value: "Commission" },
+  { label: "Loan Types", value: "LoanType" },
+];
+
+const moduleLabel: Record<string, string> = {
+  Lead: "Leads",
+  AdLead: "Ad Leads",
+  Bank: "Banks",
+  ChannelPartner: "Partners",
+  Corporate: "Corporates",
+  Commission: "Commission",
+  CommissionPayment: "Commission",
+  LoanType: "Loan Types",
+};
+
+interface Log {
+  _id: string;
+  entityType: string;
+  action: string;
+  details: string;
+  performedBy: string;
+  createdAt: string;
+}
+
+const PAGE_SIZE = 50;
 
 export default function ActivityPage() {
   const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
   const [module, setModule] = useState("All");
+  const [page, setPage] = useState(1);
+  const [logs, setLogs] = useState<Log[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const filtered = activityLogs.filter((log) => {
-    const matchSearch = log.user.toLowerCase().includes(search.toLowerCase()) ||
-      log.action.toLowerCase().includes(search.toLowerCase());
-    const matchModule = module === "All" || log.module === module;
-    return matchSearch && matchModule;
-  });
+  useEffect(() => {
+    const t = setTimeout(() => { setDebounced(search); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  const moduleColors: Record<string, string> = {
-    Leads: "#EFF6FF",
-    Documents: "#EEF2FF",
-    Invoice: "#DCFCE7",
-    Commission: "#FEF3C7",
-    Team: "#F3F4F6",
-  };
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE), entityType: module });
+    if (debounced) params.set("q", debounced);
+    fetch(`/api/activity?${params}`)
+      .then(async (res) => {
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || "Failed to load activity logs");
+        if (!cancelled) { setLogs(body.data); setTotal(body.total); setError(null); }
+      })
+      .catch((e) => !cancelled && setError(e.message))
+      .finally(() => !cancelled && setLoading(false));
+    return () => { cancelled = true; };
+  }, [debounced, module, page]);
 
-  const moduleTextColors: Record<string, string> = {
-    Leads: "#2563EB",
-    Documents: "#4F46E5",
-    Invoice: "#15803D",
-    Commission: "#B45309",
-    Team: "#4B5563",
-  };
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <AppLayout title="Activity Logs">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-        <PageHeader
-          title="Activity Logs"
-          subtitle="Full audit trail of all user actions"
-        />
+        <PageHeader title="Activity Logs" subtitle="Full audit trail of all user actions" />
 
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <div className="relative">
@@ -56,21 +89,15 @@ export default function ActivityPage() {
           <div className="flex gap-1 flex-wrap">
             {modules.map((m) => (
               <button
-                key={m}
-                onClick={() => setModule(m)}
+                key={m.value}
+                onClick={() => { setModule(m.value); setPage(1); }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  module === m ? "bg-[#2563EB] text-white" : "bg-white border border-[#D1D5DB] text-[#374151] hover:bg-[#F9FAFB]"
+                  module === m.value ? "bg-[#2563EB] text-white" : "bg-white border border-[#D1D5DB] text-[#374151] hover:bg-[#F9FAFB]"
                 }`}
               >
-                {m}
+                {m.label}
               </button>
             ))}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <button className="flex items-center gap-1.5 px-3 py-2 bg-white border border-[#D1D5DB] rounded-lg text-xs text-[#374151] hover:bg-[#F9FAFB] transition-colors">
-              <Filter size={12} />
-              Date Range
-            </button>
           </div>
         </div>
 
@@ -81,45 +108,51 @@ export default function ActivityPage() {
                 <th className="text-left">User</th>
                 <th className="text-left">Module</th>
                 <th className="text-left">Action</th>
-                <th className="text-left">IP Address</th>
-                <th className="text-left">Browser</th>
+                <th className="text-left">Details</th>
                 <th className="text-left">Time</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((log, i) => (
-                <motion.tr key={log.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}>
+              {logs.map((log) => (
+                <tr key={log._id}>
                   <td>
                     <div className="flex items-center gap-2">
                       <div className="w-7 h-7 rounded-full gradient-blue flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                        {log.user.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                        {log.performedBy.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
                       </div>
-                      <span className="font-medium text-[#111827]">{log.user}</span>
+                      <span className="font-medium text-[#111827]">{log.performedBy}</span>
                     </div>
                   </td>
                   <td>
-                    <span
-                      style={{
-                        backgroundColor: moduleColors[log.module] ?? "#F3F4F6",
-                        color: moduleTextColors[log.module] ?? "#4B5563",
-                      }}
-                      className="text-xs px-2 py-0.5 rounded-full font-medium"
-                    >
-                      {log.module}
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-[#EFF6FF] text-[#2563EB]">
+                      {moduleLabel[log.entityType] ?? log.entityType}
                     </span>
                   </td>
-                  <td className="text-[#374151] text-sm max-w-xs truncate">{log.action}</td>
-                  <td className="text-[#9CA3AF] text-xs font-mono">{log.ip}</td>
-                  <td className="text-[#9CA3AF] text-xs">{log.browser}</td>
-                  <td className="text-[#9CA3AF] text-xs">{new Date(log.created_at).toLocaleString("en-IN")}</td>
-                </motion.tr>
+                  <td className="text-[#374151] text-sm whitespace-nowrap">{log.action}</td>
+                  <td className="text-[#6B7280] text-sm max-w-md truncate" title={log.details}>{log.details}</td>
+                  <td className="text-[#9CA3AF] text-xs whitespace-nowrap">{new Date(log.createdAt).toLocaleString("en-IN")}</td>
+                </tr>
               ))}
             </tbody>
           </table>
-          {filtered.length === 0 && (
+          {loading && (
+            <div className="py-12 flex justify-center text-[#9CA3AF]"><Loader2 className="w-5 h-5 animate-spin" /></div>
+          )}
+          {!loading && error && <div className="py-12 text-center text-red-500 text-sm">{error}</div>}
+          {!loading && !error && logs.length === 0 && (
             <div className="py-12 text-center text-[#9CA3AF] text-sm">No activity logs found</div>
           )}
         </div>
+
+        {total > PAGE_SIZE && (
+          <div className="flex items-center justify-between mt-4 text-sm text-[#6B7280]">
+            <span>{total} entries · Page {page} of {totalPages}</span>
+            <div className="flex gap-2">
+              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="px-3 py-1.5 border border-[#D1D5DB] rounded-lg bg-white disabled:opacity-50">Previous</button>
+              <button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="px-3 py-1.5 border border-[#D1D5DB] rounded-lg bg-white disabled:opacity-50">Next</button>
+            </div>
+          </div>
+        )}
       </motion.div>
     </AppLayout>
   );

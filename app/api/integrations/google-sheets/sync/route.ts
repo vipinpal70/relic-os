@@ -142,7 +142,7 @@ export async function POST() {
 
       const rawAmount = loanAmountIdx !== -1 ? row[loanAmountIdx] : "";
       const loan_amount = parseFloat(rawAmount?.replace(/[^0-9.]/g, "") || "0") || 100000;
-      const loan_type = (loanTypeIdx !== -1 ? row[loanTypeIdx] : "")?.trim() || "Home Loan";
+      const loan_type = (loanTypeIdx !== -1 ? row[loanTypeIdx] : "")?.trim() || "Unspecified";
       const bank = (bankIdx !== -1 ? row[bankIdx] : "")?.trim() || "";
       const channel_partner = (channelPartnerIdx !== -1 ? row[channelPartnerIdx] : "")?.trim() || "";
       const assigned_user = (assignedUserIdx !== -1 ? row[assignedUserIdx] : "")?.trim() || "";
