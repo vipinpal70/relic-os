@@ -36,17 +36,20 @@ fi
 # -----------------------------
 # Step 3 - Build application
 # -----------------------------
-echo "🛠️ Step 3: Building production application..."
+echo "🧹 Step 3: Removing old build (.next)..."
+rm -rf "$PROJECT_DIR/.next"
+
+echo "🛠️ Step 3b: Building production application..."
 npm run build
 
 # -----------------------------
 # Step 4 - Start/Reload PM2
 # -----------------------------
-echo "🚀 Step 4: Starting/Reloading PM2..."
+echo "🚀 Step 4: Starting/Restarting PM2..."
 
 if pm2 describe "$PM2_APP_NAME" >/dev/null 2>&1; then
-    echo "Reloading existing PM2 process..."
-    pm2 reload "$PM2_APP_NAME"
+    echo "Restarting existing PM2 process..."
+    pm2 restart "$PM2_APP_NAME" --update-env
 else
     echo "Starting new PM2 process..."
     pm2 start npm \
@@ -74,3 +77,4 @@ echo "=========================================="
 
 echo ""
 echo "Application Status:"
+pm2 status "$PM2_APP_NAME"
