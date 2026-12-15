@@ -673,7 +673,7 @@ export default function BanksPage() {
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Loan Type *</label>
+                              <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Loan Type *</label>
                               <select
                                 required
                                 value={row.loanType}
@@ -690,12 +690,12 @@ export default function BanksPage() {
                                 ))}
                               </select>
                               {formErrors[`row_${idx}_loanType`] && (
-                                <p className="text-[10px] text-red-500 font-medium">{formErrors[`row_${idx}_loanType`]}</p>
+                                <p className="text-[0.625rem] text-red-500 font-medium">{formErrors[`row_${idx}_loanType`]}</p>
                               )}
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Commission Type</label>
+                              <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Commission Type</label>
                               <select
                                 value={row.commissionType}
                                 onChange={(e) => handleCommissionRowChange(idx, "commissionType", e.target.value)}
@@ -707,7 +707,7 @@ export default function BanksPage() {
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Commission Value *</label>
+                              <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Commission Value *</label>
                               <input
                                 type="number"
                                 required
@@ -725,7 +725,7 @@ export default function BanksPage() {
                             <div className="col-span-2">
                               <div className="grid grid-cols-2 gap-2">
                                 <div>
-                                  <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Effective From *</label>
+                                  <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Effective From *</label>
                                   <input
                                     type="date"
                                     required
@@ -735,7 +735,7 @@ export default function BanksPage() {
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Effective To</label>
+                                  <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Effective To</label>
                                   <input
                                     type="date"
                                     value={row.effectiveTo}
@@ -747,7 +747,7 @@ export default function BanksPage() {
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Min Amount</label>
+                              <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Min Amount</label>
                               <input
                                 type="number"
                                 value={row.minAmount}
@@ -757,7 +757,7 @@ export default function BanksPage() {
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Max Amount</label>
+                              <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Max Amount</label>
                               <input
                                 type="number"
                                 value={row.maxAmount}

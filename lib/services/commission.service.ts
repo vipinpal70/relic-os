@@ -3,9 +3,22 @@ import { LeadRepository } from "@/lib/repositories/lead.repository";
 import { CommissionRepository } from "@/lib/repositories/commission.repository";
 import Bank, { ICommissionRule } from "@/lib/models/Bank";
 import ChannelPartner from "@/lib/models/ChannelPartner";
+import Corporate from "@/lib/models/Corporate";
 import Lead from "@/lib/models/Lead";
 import Commission from "@/lib/models/Commission";
 import ActivityLog from "@/lib/models/ActivityLog";
+
+/**
+ * Statuses at which the loan has been disbursed and commission is earned.
+ * PDD (post-disbursement documents) comes after disbursement.
+ */
+export const COMMISSION_EARNING_STATUSES = ["Disbursed", "PDD"];
+
+/** Commission status from expected vs paid amounts. Nothing paid is always Unpaid. */
+export function commissionStatus(expected: number, paid: number): "Unpaid" | "Partially Paid" | "Paid" {
+  if (paid <= 0) return "Unpaid";
+  return paid >= expected ? "Paid" : "Partially Paid";
+}
 
 export class CommissionService {
   private leadRepo = new LeadRepository();
@@ -63,100 +76,103 @@ export class CommissionService {
   }
 
   /**
-   * Calculates and saves commissions for a lead
+   * Calculates and saves commissions for a lead (Bank, Channel Partner and Corporate).
+   *
+   * Rules, kept in line with invoicing (InvoiceService.resolveLine):
+   * - base: disbursed amount, falling back to loan amount when not set
+   * - rule date: disbursed date, falling back to the lead's creation date
+   * - commission is only expected once the lead is Disbursed / PDD;
+   *   other statuses (Underwriting, Sanctioned, Reject, ...) expect 0
+   * - a commission already on an invoice keeps its invoiced figures
    */
   async calculateLeadCommissions(leadId: string, performedBy: string = "System"): Promise<void> {
     const lead = await this.leadRepo.findById(leadId);
     if (!lead) throw new Error("Lead not found");
 
-    const dateStr = this.formatDate(lead.createdAt);
-    const loanAmount = lead.loanAmount;
-    const loanType = lead.loanType;
+    const dateStr = lead.disbursedDate || this.formatDate(lead.createdAt);
+    const base = lead.disbursedAmount > 0 ? lead.disbursedAmount : lead.loanAmount;
+    const isEarning = COMMISSION_EARNING_STATUSES.includes(lead.status);
 
-    // 1. Calculate Bank Commission
-    const bank = await Bank.findById(lead.bankId);
-    let bankExpected = 0;
-    let bankRate = 0;
-    let bankCommType: "Fixed" | "Percentage" = "Percentage";
+    // leadRepo.findById populates refs; read the raw ids defensively
+    const refId = (ref: unknown) => {
+      const value = ref as { _id?: mongoose.Types.ObjectId } | mongoose.Types.ObjectId | null | undefined;
+      return (value && "_id" in value && value._id ? value._id : value) as mongoose.Types.ObjectId | undefined;
+    };
+    const bankId = refId(lead.bankId);
+    const partnerId = refId(lead.channelPartnerId);
+    const corporateId = refId(lead.corporateId);
 
-    if (bank && bank.status === "Active") {
-      const calc = this.calculateCommissionAmount(loanAmount, loanType, bank.commissionTable, dateStr);
-      bankExpected = calc.amount;
-      bankRate = calc.rate;
-      bankCommType = calc.commissionType;
-    }
+    const upsertFor = async (
+      entityType: "Bank" | "ChannelPartner" | "Corporate",
+      entityId: mongoose.Types.ObjectId,
+      entity: { status?: string; commissionTable?: ICommissionRule[] } | null
+    ): Promise<{ expected: number; paid: number; pending: number }> => {
+      const existing = await this.commissionRepo.findOne({ caseId: lead._id, entityType });
 
-    // 2. Calculate Channel Partner Commission
-    let partnerExpected = 0;
-    let partnerRate = 0;
-    let partnerCommType: "Fixed" | "Percentage" = "Percentage";
-
-    if (lead.channelPartnerId) {
-      const partner = await ChannelPartner.findById(lead.channelPartnerId);
-      if (partner && partner.status === "Active") {
-        const calc = this.calculateCommissionAmount(loanAmount, loanType, partner.commissionTable, dateStr);
-        partnerExpected = calc.amount;
-        partnerRate = calc.rate;
-        partnerCommType = calc.commissionType;
+      // Invoiced commissions are fixed by the invoice; don't recalculate them
+      if (existing?.invoiceId) {
+        return {
+          expected: existing.expectedCommission,
+          paid: existing.paidCommission,
+          pending: existing.pendingCommission,
+        };
       }
-    }
 
-    // 3. Upsert Bank Commission document
-    const bankComm = await this.commissionRepo.findOne({ caseId: lead._id, entityType: "Bank" });
-    const bankPaid = bankComm ? bankComm.paidCommission : 0;
-    const bankPending = Math.max(0, bankExpected - bankPaid);
-    const bankStatus = bankPending === 0 ? "Paid" : bankPaid > 0 ? "Partially Paid" : "Unpaid";
+      let expected = 0;
+      let rate = 0;
+      let commissionType: "Fixed" | "Percentage" = "Percentage";
+      if (entity && entity.status === "Active") {
+        const calc = this.calculateCommissionAmount(base, lead.loanType, entity.commissionTable || [], dateStr);
+        rate = calc.rate;
+        commissionType = calc.commissionType;
+        expected = isEarning ? calc.amount : 0;
+      }
 
-    await this.commissionRepo.upsert(lead._id.toString(), "Bank", {
-      caseId: lead._id,
-      entityType: "Bank",
-      entityId: lead.bankId,
-      rate: bankRate,
-      commissionType: bankCommType,
-      expectedCommission: bankExpected,
-      paidCommission: bankPaid,
-      pendingCommission: bankPending,
-      status: bankStatus,
-      updatedBy: performedBy,
-    });
+      const paid = existing ? existing.paidCommission : 0;
+      const pending = Math.max(0, expected - paid);
 
-    // 4. Upsert Channel Partner Commission document if CP exists
-    let cpPaid = 0;
-    let cpPending = 0;
-    if (lead.channelPartnerId) {
-      const cpComm = await this.commissionRepo.findOne({
+      await this.commissionRepo.upsert(lead._id.toString(), entityType, {
         caseId: lead._id,
-        entityType: "ChannelPartner",
-      });
-      cpPaid = cpComm ? cpComm.paidCommission : 0;
-      cpPending = Math.max(0, partnerExpected - cpPaid);
-      const cpStatus = cpPending === 0 ? "Paid" : cpPaid > 0 ? "Partially Paid" : "Unpaid";
-
-      await this.commissionRepo.upsert(lead._id.toString(), "ChannelPartner", {
-        caseId: lead._id,
-        entityType: "ChannelPartner",
-        entityId: lead.channelPartnerId,
-        rate: partnerRate,
-        commissionType: partnerCommType,
-        expectedCommission: partnerExpected,
-        paidCommission: cpPaid,
-        pendingCommission: cpPending,
-        status: cpStatus,
+        entityType,
+        entityId,
+        rate,
+        commissionType,
+        expectedCommission: expected,
+        paidCommission: paid,
+        pendingCommission: pending,
+        status: commissionStatus(expected, paid),
         updatedBy: performedBy,
       });
+
+      return { expected, paid, pending };
+    };
+
+    // 1. Bank
+    const bankTotals = bankId
+      ? await upsertFor("Bank", bankId, await Bank.findById(bankId))
+      : { expected: 0, paid: 0, pending: 0 };
+
+    // 2. Channel Partner
+    const partnerTotals = partnerId
+      ? await upsertFor("ChannelPartner", partnerId, await ChannelPartner.findById(partnerId))
+      : { expected: 0, paid: 0, pending: 0 };
+
+    // 3. Corporate (no summary fields on Lead; tracked on the Commission record only)
+    if (corporateId) {
+      await upsertFor("Corporate", corporateId, await Corporate.findById(corporateId));
     }
 
-    // 5. Sync back to Lead document
+    // 4. Sync summary back to Lead document
     await Lead.updateOne(
       { _id: lead._id },
       {
         $set: {
-          bankExpectedCommission: bankExpected,
-          bankPaidCommission: bankPaid,
-          bankPendingCommission: bankPending,
-          partnerExpectedCommission: partnerExpected,
-          partnerPaidCommission: cpPaid,
-          partnerPendingCommission: cpPending,
+          bankExpectedCommission: bankTotals.expected,
+          bankPaidCommission: bankTotals.paid,
+          bankPendingCommission: bankTotals.pending,
+          partnerExpectedCommission: partnerTotals.expected,
+          partnerPaidCommission: partnerTotals.paid,
+          partnerPendingCommission: partnerTotals.pending,
         },
       }
     );
@@ -239,7 +255,7 @@ export class CommissionService {
     // Recalculate totals on Commission
     const newPaid = commission.paidCommission + params.amount;
     const newPending = Math.max(0, commission.expectedCommission - newPaid);
-    const newStatus = newPending === 0 ? "Paid" : newPaid > 0 ? "Partially Paid" : "Unpaid";
+    const newStatus = commissionStatus(commission.expectedCommission, newPaid);
 
     commission.paidCommission = newPaid;
     commission.pendingCommission = newPending;

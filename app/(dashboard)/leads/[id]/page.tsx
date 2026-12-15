@@ -12,7 +12,8 @@ import {
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, toYMD } from "@/lib/utils";
+import { useSession } from "@/components/providers/SessionProvider";
 import { toast } from "sonner";
 
 const tabs = ["Overview", "Documents", "Timeline"];
@@ -64,6 +65,11 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     remarks: "",
   });
   const [editError, setEditError] = useState("");
+
+  // Only admins may change a lead's creation date (enforced by the API too)
+  const { user } = useSession();
+  const canEditCreatedAt = ["super admin", "admin"].includes((user?.role || "").toLowerCase());
+  const [createdAtInput, setCreatedAtInput] = useState("");
 
   const [statusForm, setStatusForm] = useState({
     status: "Underwriting",
@@ -138,6 +144,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         assignedUserId: data.assigned_user_id || "",
         remarks: data.remarks || "",
       });
+      setCreatedAtInput(data.created_at ? toYMD(new Date(data.created_at)) : "");
       setStatusForm({
         status: data.status,
         remarks: "",
@@ -257,8 +264,25 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       assignedUserId: lead.assigned_user_id || "",
       remarks: lead.remarks || "",
     });
+    setCreatedAtInput(lead.created_at ? toYMD(new Date(lead.created_at)) : "");
     setEditError("");
     setIsEditOpen(true);
+  };
+
+  // Sends createdAt only when an admin actually changed the date; the original
+  // time of day is kept so ordering within the day stays the same.
+  const buildEditPayload = () => {
+    const payload: typeof editForm & { createdAt?: string } = { ...editForm };
+    if (canEditCreatedAt && createdAtInput && lead?.created_at) {
+      const original = new Date(lead.created_at);
+      if (createdAtInput !== toYMD(original)) {
+        const [y, m, d] = createdAtInput.split("-").map(Number);
+        const updated = new Date(original);
+        updated.setFullYear(y, m - 1, d);
+        payload.createdAt = updated.toISOString();
+      }
+    }
+    return payload;
   };
 
   const handleEditSubmit = async (e: React.FormEvent) => {
@@ -269,7 +293,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       const res = await fetch(`/api/leads/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify(buildEditPayload()),
       });
       if (res.ok) {
         setIsEditOpen(false);
@@ -597,6 +621,8 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       { label: "Channel Partner", value: lead.channel_partner || "—" },
                       { label: "Corporate", value: lead.corporate || "—" },
                       { label: "Assigned RM", value: lead.assigned_user || "—" },
+                      { label: "Created On", value: lead.created_at ? formatDate(lead.created_at) : "—" },
+                      { label: "Created By", value: lead.created_by || "—" },
                     ].map(({ label, value }) => (
                       <div key={label} className="flex items-center justify-between py-2 border-b border-[#F3F4F6] last:border-0 text-sm">
                         <span className="text-xs font-semibold text-[#6B7280]">{label}</span>
@@ -676,7 +702,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                                   <CheckCircle2 size={13} className="text-emerald-500 mt-0.5 flex-shrink-0" />
                                   <div className="overflow-hidden min-w-0">
                                     <p className="font-semibold truncate text-[#111827]" title={file.name}>{file.name}</p>
-                                    <p className="text-[10px] text-[#9CA3AF] mt-0.5">By {file.uploadedBy} · {new Date(file.createdAt).toLocaleDateString("en-IN")}</p>
+                                    <p className="text-[0.625rem] text-[#9CA3AF] mt-0.5">By {file.uploadedBy} · {new Date(file.createdAt).toLocaleDateString("en-IN")}</p>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1 flex-shrink-0 ml-1">
@@ -737,13 +763,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-bold text-[#111827]">{act.action}</span>
                             {act.new_value && (
-                              <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-bold border border-blue-100">
+                              <span className="text-[0.625rem] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-bold border border-blue-100">
                                 {act.new_value}
                               </span>
                             )}
                           </div>
                           {act.remarks && <p className="text-xs text-[#4B5563] font-medium mt-1">{act.remarks}</p>}
-                          <div className="flex items-center gap-2 mt-1.5 text-[10px] text-[#9CA3AF] font-semibold">
+                          <div className="flex items-center gap-2 mt-1.5 text-[0.625rem] text-[#9CA3AF] font-semibold">
                             <span>Author: {act.user}</span>
                             <span>•</span>
                             <span>{new Date(act.created_at || act.createdAt).toLocaleString("en-IN")}</span>
@@ -936,6 +962,20 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   </div>
                 </div>
 
+                {canEditCreatedAt && (
+                  <div className="space-y-1.5">
+                    <label className="text-[#374151]">Created On</label>
+                    <input
+                      type="date"
+                      value={createdAtInput}
+                      max={toYMD(new Date())}
+                      onChange={(e) => setCreatedAtInput(e.target.value)}
+                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
+                    />
+                    <p className="text-[0.625rem] font-medium text-[#9CA3AF]">Admin only. Changes the lead&apos;s creation date used for sorting and reports.</p>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <label className="text-[#374151]">General Remarks</label>
                   <textarea
@@ -1065,13 +1105,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       <div className="space-y-1.5">
                         <FileCheck className="w-8 h-8 text-emerald-500 mx-auto" />
                         <p className="font-bold text-sm text-[#111827] truncate max-w-[280px]">{selectedFile.name}</p>
-                        <p className="text-[10px] text-[#6B7280]">{(selectedFile.size / 1024).toFixed(1)} KB · Click or drag to change file</p>
+                        <p className="text-[0.625rem] text-[#6B7280]">{(selectedFile.size / 1024).toFixed(1)} KB · Click or drag to change file</p>
                       </div>
                     ) : (
                       <div className="space-y-1.5">
                         <Upload className="w-8 h-8 text-[#9CA3AF] mx-auto mb-1" />
                         <p className="font-bold text-sm text-[#374151]">Drag & drop file here</p>
-                        <p className="text-[10px] text-[#6B7280]">or click to select from explorer</p>
+                        <p className="text-[0.625rem] text-[#6B7280]">or click to select from explorer</p>
                       </div>
                     )}
                   </div>
@@ -1095,7 +1135,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
                 {uploadProgress !== null && (
                   <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-[10px] text-[#2563EB] font-bold">
+                    <div className="flex items-center justify-between text-[0.625rem] text-[#2563EB] font-bold">
                       <span>Uploading document file...</span>
                       <span>{uploadProgress}%</span>
                     </div>

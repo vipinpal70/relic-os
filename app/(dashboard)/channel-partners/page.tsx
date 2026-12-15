@@ -725,7 +725,7 @@ export default function ChannelPartnersPage() {
                                 ))}
                               </select>
                               {formErrors[`row_${idx}_loanType`] && (
-                                <p className="text-[10px] text-red-500 font-medium">{formErrors[`row_${idx}_loanType`]}</p>
+                                <p className="text-[0.625rem] text-red-500 font-medium">{formErrors[`row_${idx}_loanType`]}</p>
                               )}
                             </div>
 

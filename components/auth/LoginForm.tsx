@@ -68,7 +68,7 @@ export function LoginForm() {
               </div>
               <div>
                 <span className="text-lg font-bold text-[#111827]">Relic Wealth Solutions</span>
-                <p className="text-[10px] text-[#9CA3AF] tracking-wider uppercase font-semibold">Loan Management</p>
+                <p className="text-[0.625rem] text-[#9CA3AF] tracking-wider uppercase font-semibold">Loan Management</p>
               </div>
             </div>
             <h2 className="text-2xl md:text-3xl font-bold text-[#111827] tracking-tight">Sign In</h2>

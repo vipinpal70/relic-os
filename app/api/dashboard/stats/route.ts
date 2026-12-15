@@ -4,6 +4,8 @@ import { verifyPermission, STAFF_ROLES } from "@/lib/middlewares/auth.middleware
 import Lead from "@/lib/models/Lead";
 import Bank from "@/lib/models/Bank";
 import ActivityLog from "@/lib/models/ActivityLog";
+import { COMMISSION_EARNING_STATUSES } from "@/lib/services/commission.service";
+import { toYMD } from "@/lib/utils";
 
 export async function GET() {
   try {
@@ -14,23 +16,23 @@ export async function GET() {
 
     // 1. Core Counts
     const totalApplications = await Lead.countDocuments({ isDeleted: false });
-    const openApplications = await Lead.countDocuments({
-      status: { $in: ["New", "Pending", "Approved"] },
-      isDeleted: false,
-    });
-    const approvedLoans = await Lead.countDocuments({ status: "Approved", isDeleted: false });
+    // Open = still in underwriting; Approved = disbursed
+    const openApplications = await Lead.countDocuments({ status: "Underwriting", isDeleted: false });
     const disbursedLoans = await Lead.countDocuments({ status: "Disbursed", isDeleted: false });
+    const approvedLoans = disbursedLoans;
+    const pddLeads = await Lead.countDocuments({ status: "PDD", isDeleted: false });
 
-    // 2. Conversion rate
-    const approvedOrDisbursed = await Lead.countDocuments({
-      status: { $in: ["Approved", "Disbursed"] },
+    // 2. Conversion rate: share of leads that reached disbursement (Disbursed or PDD)
+    const convertedLeads = await Lead.countDocuments({
+      status: { $in: COMMISSION_EARNING_STATUSES },
       isDeleted: false,
     });
-    const conversionRate = totalApplications > 0 ? parseFloat(((approvedOrDisbursed / totalApplications) * 100).toFixed(1)) : 0;
+    const conversionRate = totalApplications > 0 ? parseFloat(((convertedLeads / totalApplications) * 100).toFixed(1)) : 0;
 
     // 3. Commissions & Receivables
+    // Only disbursed / PDD leads have earned commission
     const commissionStats = await Lead.aggregate([
-      { $match: { isDeleted: false } },
+      { $match: { isDeleted: false, status: { $in: COMMISSION_EARNING_STATUSES } } },
       {
         $group: {
           _id: null,
@@ -45,29 +47,22 @@ export async function GET() {
     // 4. Pending Payments Count (leads where bank/partner commission is still pending)
     const pendingPayments = await Lead.countDocuments({
       isDeleted: false,
+      status: { $in: COMMISSION_EARNING_STATUSES },
       $or: [
         { bankPendingCommission: { $gt: 0 } },
         { partnerPendingCommission: { $gt: 0 } },
       ],
     });
 
-    // 5. Today's New Leads
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayNewLeads = await Lead.countDocuments({
-      createdAt: { $gte: today },
-      isDeleted: false,
-    });
-
-    // 6. Monthly Loan Volume (Disbursed volume in the current month)
+    // 6. Monthly Loan Volume (amount disbursed in the current month).
+    // disbursedDate is a YYYY-MM-DD string, so string comparison works.
     const startOfMonth = new Date();
     startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
     const monthlyVolumeStats = await Lead.aggregate([
       {
         $match: {
-          status: "Disbursed",
-          createdAt: { $gte: startOfMonth },
+          status: { $in: COMMISSION_EARNING_STATUSES },
+          disbursedDate: { $gte: toYMD(startOfMonth) },
           isDeleted: false,
         },
       },
@@ -209,7 +204,7 @@ export async function GET() {
         pendingPayments,
         receivableAmount,
         commissionPayable,
-        todayNewLeads,
+        pddLeads,
         monthlyLoanVolume,
       },
       monthlyData,

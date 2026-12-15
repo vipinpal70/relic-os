@@ -121,15 +121,15 @@ export default function BankProfilePage() {
           {/* Quick Stats Header Summary */}
           <div className="grid grid-cols-3 gap-3 sm:gap-6 divide-x divide-gray-100 md:border-l md:border-gray-100 md:pl-8">
             <div className="px-2">
-              <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wide">Cases Logged</p>
+              <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Cases Logged</p>
               <p className="text-lg font-bold text-[#111827] mt-0.5">{stats?.allTime.totalLeads ? stats.allTime.totalLeads : "No cases"}</p>
             </div>
             <div className="pl-4">
-              <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wide">Disbursed Amount</p>
+              <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Disbursed Amount</p>
               <p className="text-lg font-bold text-[#2563EB] mt-0.5">{formatCurrency(stats?.allTime.disbursedAmount || 0)}</p>
             </div>
             <div className="pl-4">
-              <p className="text-[10px] font-bold text-red-500 uppercase tracking-wide">Receivables Claimed</p>
+              <p className="text-[0.625rem] font-bold text-red-500 uppercase tracking-wide">Receivables Claimed</p>
               <p className="text-lg font-bold text-red-500 mt-0.5">{formatCurrency(stats?.allTime.commissionPending || 0)}</p>
             </div>
           </div>
@@ -297,7 +297,7 @@ function OverviewTab({ bank, stats, updateBank }: { bank: any; stats: any; updat
           <div className="space-y-3 pt-2">
             <div className="p-3.5 bg-gray-50/70 border border-gray-100 rounded-xl flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wide">Current Month Cases</p>
+                <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Current Month Cases</p>
                 <p className="text-base font-bold text-[#111827] mt-0.5">{stats?.currentMonth.leads ? stats.currentMonth.leads : "No cases"}</p>
               </div>
               <Clock className="text-[#6B7280] w-5 h-5" />
@@ -305,7 +305,7 @@ function OverviewTab({ bank, stats, updateBank }: { bank: any; stats: any; updat
 
             <div className="p-3.5 bg-[#EFF6FF]/70 border border-blue-50 rounded-xl flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold text-[#2563EB] uppercase tracking-wide">Monthly Disbursed Vol</p>
+                <p className="text-[0.625rem] font-bold text-[#2563EB] uppercase tracking-wide">Monthly Disbursed Vol</p>
                 <p className="text-base font-bold text-[#2563EB] mt-0.5">{formatCurrency(stats?.currentMonth.amount || 0)}</p>
               </div>
               <DollarSign className="text-[#2563EB] w-5 h-5" />
@@ -313,7 +313,7 @@ function OverviewTab({ bank, stats, updateBank }: { bank: any; stats: any; updat
 
             <div className="p-3.5 bg-[#ECFDF5]/70 border border-emerald-50 rounded-xl flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wide">Expected Commission</p>
+                <p className="text-[0.625rem] font-bold text-emerald-700 uppercase tracking-wide">Expected Commission</p>
                 <p className="text-base font-bold text-[#22C55E] mt-0.5">{formatCurrency(stats?.currentMonth.commissionExpected || 0)}</p>
               </div>
               <Percent className="text-[#22C55E] w-5 h-5" />
@@ -1003,7 +1003,7 @@ function AnalyticsTab({ bankId }: { bankId: string }) {
       {/* Date Filters */}
       <div className="card p-4 flex flex-wrap items-center gap-4 bg-white/70">
         <div>
-          <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Start Date</label>
+          <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Start Date</label>
           <input
             type="date"
             value={dateRange.startDate}
@@ -1012,7 +1012,7 @@ function AnalyticsTab({ bankId }: { bankId: string }) {
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">End Date</label>
+          <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">End Date</label>
           <input
             type="date"
             value={dateRange.endDate}
@@ -1199,7 +1199,7 @@ function TransactionsTab({ bankId, stats }: { bankId: string; stats: any }) {
                     <td>
                       <div>
                         <p className="font-semibold text-sm">{tx.caseId?.applicantName || "—"}</p>
-                        <p className="text-[10px] text-[#6B7280] font-mono">{tx.caseId?.applicationNumber || "—"}</p>
+                        <p className="text-[0.625rem] text-[#6B7280] font-mono">{tx.caseId?.applicationNumber || "—"}</p>
                       </div>
                     </td>
                     <td className="font-mono text-xs font-bold">{tx.referenceNumber}</td>
@@ -1207,7 +1207,7 @@ function TransactionsTab({ bankId, stats }: { bankId: string; stats: any }) {
                     <td className="text-right font-bold text-green-600">{formatCurrency(tx.amount)}</td>
                     <td className="text-xs text-[#6B7280]">{tx.remarks || "—"}</td>
                     <td>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-green-50 text-green-700 rounded-full border border-green-200">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[0.625rem] font-bold bg-green-50 text-green-700 rounded-full border border-green-200">
                         Cleared
                       </span>
                     </td>

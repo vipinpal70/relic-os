@@ -18,21 +18,29 @@ export function StatsCard({ title, value, change, icon: Icon, gradientClass, pre
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="card card-hover p-5 flex items-center gap-4"
+      className="card card-hover p-4 flex flex-col gap-3"
     >
-      <div className={`${gradientClass} w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0`}>
-        <Icon className="w-6 h-6 text-white" />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-xs font-medium text-[#6B7280] dark:text-slate-400 uppercase tracking-wide truncate">{title}</p>
-        <p className="text-xl font-bold text-[#111827] dark:text-slate-100 mt-0.5">
-          {prefix}{typeof value === "number" ? value.toLocaleString("en-IN") : value}{suffix}
+      {/* Label sits on its own row at the start, and wraps instead of overflowing */}
+      <div className="min-w-0 text-left">
+        <p className="text-[0.625rem] font-semibold leading-tight text-[#6B7280] dark:text-slate-400 uppercase tracking-wide break-words">
+          {title}
         </p>
-        {change !== undefined && (
-          <p className={`text-xs mt-0.5 font-medium ${change >= 0 ? "text-green-600 dark:text-emerald-400" : "text-red-500 dark:text-rose-400"}`}>
-            {change >= 0 ? "↑" : "↓"} {Math.abs(change)}% vs last month
+      </div>
+
+      <div className="flex items-center gap-3">
+        <div className={`${gradientClass} w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0`}>
+          <Icon className="w-5 h-5 text-white" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-lg font-bold leading-tight text-[#111827] dark:text-slate-100 truncate">
+            {prefix}{typeof value === "number" ? value.toLocaleString("en-IN") : value}{suffix}
           </p>
-        )}
+          {change !== undefined && (
+            <p className={`text-[0.625rem] mt-0.5 font-medium ${change >= 0 ? "text-green-600 dark:text-emerald-400" : "text-red-500 dark:text-rose-400"}`}>
+              {change >= 0 ? "↑" : "↓"} {Math.abs(change)}% vs last month
+            </p>
+          )}
+        </div>
       </div>
     </motion.div>
   );

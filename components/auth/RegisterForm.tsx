@@ -25,7 +25,7 @@ export function RegisterForm() {
           </div>
           <div>
             <span className="text-lg font-bold tracking-tight">Relic One</span>
-            <p className="text-[10px] text-indigo-200 tracking-wider uppercase font-semibold">Loan Management</p>
+            <p className="text-[0.625rem] text-indigo-200 tracking-wider uppercase font-semibold">Loan Management</p>
           </div>
         </div>
 
@@ -63,7 +63,7 @@ export function RegisterForm() {
               </div>
               <div>
                 <span className="text-lg font-bold text-[#111827]">Relic OS</span>
-                <p className="text-[10px] text-[#9CA3AF] tracking-wider uppercase font-semibold">Loan Management</p>
+                <p className="text-[0.625rem] text-[#9CA3AF] tracking-wider uppercase font-semibold">Loan Management</p>
               </div>
             </div>
             <h2 className="text-3xl font-bold text-[#111827] tracking-tight">Create Account</h2>

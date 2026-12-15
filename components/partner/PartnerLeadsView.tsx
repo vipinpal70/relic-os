@@ -142,7 +142,7 @@ export function PartnerLeadsView() {
                       {formatCurrency(lead.partnerExpectedCommission || 0)}
                     </p>
                     {(lead.partnerPendingCommission || 0) > 0 && (
-                      <p className="text-[10px] text-amber-600">
+                      <p className="text-[0.625rem] text-amber-600">
                         {formatCurrency(lead.partnerPendingCommission)} pending
                       </p>
                     )}

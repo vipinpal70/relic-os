@@ -13,6 +13,44 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+/**
+ * Parses a date typed into a Google Sheet. Day-first formats (DD/MM/YYYY,
+ * DD-MM-YYYY, DD.MM.YYYY, optionally followed by a time) are read as Indian
+ * dates; anything else (ISO, "14 Dec 2026", ...) goes through Date parsing.
+ * Returns null when the value cannot be read.
+ */
+export function parseSheetDate(raw: string | undefined | null): Date | null {
+  const value = (raw || "").trim();
+  if (!value) return null;
+
+  const dmy = value.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (dmy) {
+    const [, d, m, y, hh, mm, ss] = dmy;
+    const year = y.length === 2 ? 2000 + Number(y) : Number(y);
+    const date = new Date(year, Number(m) - 1, Number(d), Number(hh || 0), Number(mm || 0), Number(ss || 0));
+    // Reject impossible dates such as 31/02 that Date would roll over
+    if (date.getFullYear() !== year || date.getMonth() !== Number(m) - 1 || date.getDate() !== Number(d)) {
+      return null;
+    }
+    return date;
+  }
+
+  const parsed = new Date(value);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Formats a Date as YYYY-MM-DD using local calendar fields. */
+export function toYMD(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Normalises a sheet date to YYYY-MM-DD, or "" when it cannot be read. */
+export function sheetDateToYMD(raw: string | undefined | null): string {
+  const date = parseSheetDate(raw);
+  return date ? toYMD(date) : "";
+}
+
 export function formatDate(date: string): string {
   return new Date(date).toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -127,5 +165,6 @@ export function formatLead(c: any): any {
     disbursed_date: obj.disbursedDate || "",
     remarks: obj.remarks || "",
     created_at: obj.createdAt ? new Date(obj.createdAt).toISOString() : "",
+    created_by: obj.createdBy || "",
   };
 }

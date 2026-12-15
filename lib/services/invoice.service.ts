@@ -6,7 +6,7 @@ import Commission, { ICommission } from "@/lib/models/Commission";
 import ActivityLog from "@/lib/models/ActivityLog";
 import Invoice, { IInvoice, IInvoiceEntitySnapshot, IInvoiceLineItem } from "@/lib/models/Invoice";
 import { getNextSequence } from "@/lib/models/Counter";
-import { CommissionService } from "@/lib/services/commission.service";
+import { CommissionService, commissionStatus } from "@/lib/services/commission.service";
 import { GenerateInvoiceInput, UpdateInvoiceStatusInput } from "@/lib/validations/invoice.validation";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -285,32 +285,36 @@ export class InvoiceService {
       }
     }
 
-    // Mark commissions as invoiced. Upsert covers legacy leads that never got
-    // a Commission record, so they can't be billed twice either. Ordering
-    // matters: a crash before this point leaves leads billable, never locked.
+    // Mark commissions as invoiced. The invoiced figures become the expected
+    // commission, so receivables match what was billed. Upsert covers legacy
+    // leads that never got a Commission record, so they can't be billed twice
+    // either. Ordering matters: a crash before this point leaves leads
+    // billable, never locked.
     for (const li of lineItems) {
+      const paid = commByCase.get(li.leadId.toString())?.paidCommission ?? 0;
+      const pending = round2(Math.max(0, li.commissionAmount - paid));
       await Commission.updateOne(
-        { caseId: li.leadId, entityType },
+        { caseId: li.leadId, entityType, isDeleted: false },
         {
           $set: {
             invoiceId: invoice._id,
             invoiceNumber: invoice.invoiceNumber,
-            updatedBy: performedBy,
-          },
-          $setOnInsert: {
             entityId: entity._id,
             rate: li.rate,
             commissionType: li.commissionType,
             expectedCommission: li.commissionAmount,
+            pendingCommission: pending,
+            status: commissionStatus(li.commissionAmount, paid),
+            updatedBy: performedBy,
+          },
+          $setOnInsert: {
             paidCommission: 0,
-            pendingCommission: li.commissionAmount,
-            status: "Unpaid",
             createdBy: performedBy,
-            isDeleted: false,
           },
         },
         { upsert: true }
       );
+      await this.syncLeadSummary(li.leadId.toString(), entityType, li.commissionAmount, paid, pending);
     }
 
     await ActivityLog.create({
@@ -322,6 +326,28 @@ export class InvoiceService {
     });
 
     return invoice;
+  }
+
+  /** Mirrors a Bank / Channel Partner commission onto the Lead summary fields. */
+  private async syncLeadSummary(
+    leadId: string,
+    entityType: EntityType,
+    expected: number,
+    paid: number,
+    pending: number
+  ): Promise<void> {
+    if (entityType === "Corporate") return; // Lead has no corporate summary fields
+    const prefix = entityType === "Bank" ? "bank" : "partner";
+    await Lead.updateOne(
+      { _id: leadId },
+      {
+        $set: {
+          [`${prefix}ExpectedCommission`]: expected,
+          [`${prefix}PaidCommission`]: paid,
+          [`${prefix}PendingCommission`]: pending,
+        },
+      }
+    );
   }
 
   private async nextInvoiceNumber(year: number): Promise<string> {
@@ -354,6 +380,19 @@ export class InvoiceService {
     invoice.updatedBy = performedBy;
     await invoice.save();
 
+    // A paid invoice settles every commission on it
+    if (input.status === "Paid") {
+      const commissions = await Commission.find({ invoiceId: invoice._id, isDeleted: false });
+      for (const c of commissions) {
+        c.paidCommission = c.expectedCommission;
+        c.pendingCommission = 0;
+        c.status = "Paid";
+        c.updatedBy = performedBy;
+        await c.save();
+        await this.syncLeadSummary(c.caseId.toString(), c.entityType, c.expectedCommission, c.expectedCommission, 0);
+      }
+    }
+
     await ActivityLog.create({
       entityType: invoice.entityType,
       entityId: invoice.entityId,
@@ -380,6 +419,11 @@ export class InvoiceService {
       { invoiceId: invoice._id },
       { $unset: { invoiceId: "", invoiceNumber: "" }, $set: { updatedBy: performedBy } }
     );
+
+    // Released commissions go back to rule-based amounts
+    for (const li of invoice.lineItems) {
+      await this.commissionService.calculateLeadCommissions(li.leadId.toString(), performedBy);
+    }
 
     await ActivityLog.create({
       entityType: invoice.entityType,

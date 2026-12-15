@@ -52,6 +52,8 @@ export async function POST(
       createdBy: user.name,
       updatedBy: user.name,
       isDeleted: false,
+      // Keep the original lead date (from the sheet / ad lead) instead of the move time
+      createdAt: adLead.createdAt,
     });
 
     // Calculate commission summary if bank/partner available

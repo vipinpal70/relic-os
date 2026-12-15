@@ -6,6 +6,10 @@ import { LeadValidationSchema } from "@/lib/validations/lead.validation";
 import { LeadRepository } from "@/lib/repositories/lead.repository";
 import { CommissionService } from "@/lib/services/commission.service";
 import ActivityLog from "@/lib/models/ActivityLog";
+import Lead from "@/lib/models/Lead";
+
+// Only these roles may change a lead's creation date
+const CREATED_AT_EDIT_ROLES = ["super admin", "admin"];
 
 const leadRepo = new LeadRepository();
 const commissionService = new CommissionService();
@@ -68,12 +72,42 @@ export async function PATCH(
 
     const data = validationResult.data;
 
-    // Track fields that change and trigger recalculation if they do
+    // Creation date is not part of the lead schema: only admins may change it
+    let newCreatedAt: Date | undefined;
+    if (body.createdAt !== undefined) {
+      if (!CREATED_AT_EDIT_ROLES.includes(user.role.toLowerCase())) {
+        return NextResponse.json({ error: "Only admins can change the creation date" }, { status: 403 });
+      }
+      const parsed = new Date(body.createdAt);
+      if (typeof body.createdAt !== "string" || isNaN(parsed.getTime())) {
+        return NextResponse.json({ error: "Invalid creation date" }, { status: 400 });
+      }
+      if (parsed.getTime() > Date.now()) {
+        return NextResponse.json({ error: "Creation date cannot be in the future" }, { status: 400 });
+      }
+      if (parsed.getTime() !== new Date(originalLead.createdAt).getTime()) {
+        newCreatedAt = parsed;
+      }
+    }
+
+    const refIdStr = (ref: unknown) => {
+      const value = ref as { _id?: unknown } | null | undefined;
+      return (value && typeof value === "object" && "_id" in value ? value._id : value)?.toString();
+    };
+
+    // Track fields that change and trigger recalculation if they do.
+    // Status matters because commission is only expected once Disbursed / PDD;
+    // creation date matters because it picks the commission rule when there is
+    // no disbursed date.
     const needsRecalc =
       (data.loanAmount !== undefined && data.loanAmount !== originalLead.loanAmount) ||
       (data.loanType !== undefined && data.loanType !== originalLead.loanType) ||
-      (data.bankId !== undefined && data.bankId !== originalLead.bankId?.toString()) ||
-      (data.channelPartnerId !== undefined && data.channelPartnerId !== originalLead.channelPartnerId?.toString());
+      (data.bankId !== undefined && data.bankId !== refIdStr(originalLead.bankId)) ||
+      (data.channelPartnerId !== undefined && data.channelPartnerId !== refIdStr(originalLead.channelPartnerId)) ||
+      (data.corporateId !== undefined && data.corporateId !== refIdStr(originalLead.corporateId)) ||
+      (data.status !== undefined && data.status !== originalLead.status) ||
+      (data.disbursedAmount !== undefined && data.disbursedAmount !== originalLead.disbursedAmount) ||
+      newCreatedAt !== undefined;
 
     // Update fields
     const updates: any = {
@@ -83,7 +117,10 @@ export async function PATCH(
 
     if (data.status && data.status !== originalLead.status) {
       if (data.status === "Disbursed") {
-        updates.disbursedDate = new Date().toISOString().split("T")[0];
+        // Keep an existing disbursed date (e.g. imported from the sheet)
+        if (!originalLead.disbursedDate) {
+          updates.disbursedDate = new Date().toISOString().split("T")[0];
+        }
         if (updates.disbursedAmount === undefined || updates.disbursedAmount === 0) {
           updates.disbursedAmount = data.loanAmount ?? originalLead.loanAmount;
         }
@@ -95,6 +132,11 @@ export async function PATCH(
     const updatedLead = await leadRepo.update(id, updates);
     if (!updatedLead) {
       return NextResponse.json({ error: "Failed to update lead" }, { status: 500 });
+    }
+
+    if (newCreatedAt) {
+      // createdAt is immutable under Mongoose timestamps, so this must be explicit
+      await Lead.updateOne({ _id: id }, { $set: { createdAt: newCreatedAt } }, { overwriteImmutable: true });
     }
 
     // Trigger recalculation of commission if required
@@ -109,7 +151,10 @@ export async function PATCH(
       entityType: "Lead",
       entityId: finalLead!._id,
       action: "Updated",
-      details: `Lead updated. Status: ${finalLead!.status}. Recalculation: ${needsRecalc ? "Yes" : "No"}.`,
+      details: `Lead updated. Status: ${finalLead!.status}. Recalculation: ${needsRecalc ? "Yes" : "No"}.` +
+        (newCreatedAt
+          ? ` Creation date changed from ${new Date(originalLead.createdAt).toLocaleDateString("en-IN")} to ${newCreatedAt.toLocaleDateString("en-IN")}.`
+          : ""),
       performedBy: user.name,
     });
 

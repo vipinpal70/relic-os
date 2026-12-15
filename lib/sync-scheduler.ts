@@ -5,6 +5,7 @@ import Bank from "./models/Bank";
 import ChannelPartner from "./models/ChannelPartner";
 import User from "./models/User";
 import ActivityLog from "./models/ActivityLog";
+import { parseSheetDate, sheetDateToYMD } from "./utils";
 
 // Helper to extract Spreadsheet ID and GID
 function extractSheetInfo(url: string) {
@@ -175,8 +176,8 @@ export async function runBackgroundSyncIfNeeded() {
       const remarks = (remarksIdx !== -1 ? row[remarksIdx] : "")?.trim() || "";
       const rawDisbursed = disbursedAmountIdx !== -1 ? row[disbursedAmountIdx] : "";
       const disbursed_amount = parseFloat(rawDisbursed?.replace(/[^0-9.]/g, "") || "0") || 0;
-      const approved_date = (approvedDateIdx !== -1 ? row[approvedDateIdx] : "")?.trim() || "";
-      const disbursed_date = (disbursedDateIdx !== -1 ? row[disbursedDateIdx] : "")?.trim() || "";
+      const approved_date = sheetDateToYMD(approvedDateIdx !== -1 ? row[approvedDateIdx] : "");
+      const disbursed_date = sheetDateToYMD(disbursedDateIdx !== -1 ? row[disbursedDateIdx] : "");
 
       // Map status from Sheet (Processing -> Pending)
       if (status === "Processing") {
@@ -195,13 +196,8 @@ export async function runBackgroundSyncIfNeeded() {
       const existingLead = await Lead.findOne({ applicationNumber: application_number });
       if (existingLead) continue;
 
-      let created_at = new Date();
-      if (createdAtIdx !== -1 && row[createdAtIdx]) {
-        const parsedDate = new Date(row[createdAtIdx]);
-        if (!isNaN(parsedDate.getTime())) {
-          created_at = parsedDate;
-        }
-      }
+      // Sheet dates are usually DD/MM/YYYY; fall back to import time only if unreadable
+      const created_at = (createdAtIdx !== -1 ? parseSheetDate(row[createdAtIdx]) : null) || new Date();
 
       // 1. Resolve Bank relationship
       let bankId = null;

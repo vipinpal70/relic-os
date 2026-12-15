@@ -382,7 +382,7 @@ export default function SettingsPage() {
                           </div>
                           <div>
                             <p className="text-sm font-bold text-[#111827]">Google Sheets Leads Sync</p>
-                            <p className="text-[11px] text-[#4B5563] flex items-center gap-1.5 mt-0.5">
+                            <p className="text-[0.6875rem] text-[#4B5563] flex items-center gap-1.5 mt-0.5">
                               {isActive ? (
                                 <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -485,15 +485,15 @@ export default function SettingsPage() {
                       )}
 
                       {/* Instructions */}
-                      <div className="p-4 bg-blue-50/40 border border-blue-100/50 rounded-xl space-y-1.5 text-xs text-[#334155] leading-relaxed">
-                        <span className="font-bold text-[#2563EB] uppercase tracking-wider text-[10px] flex items-center gap-1">
+                      <div className="p-4 bg-blue-50/40 dark:bg-blue-500/10 border border-blue-100/50 dark:border-blue-400/20 rounded-xl space-y-1.5 text-xs text-[#334155] dark:text-slate-300 leading-relaxed">
+                        <span className="font-bold text-[#2563EB] dark:text-blue-400 uppercase tracking-wider text-[0.625rem] flex items-center gap-1">
                           <Sparkles className="w-3 h-3" />
                           Sheet Access Guide
                         </span>
                         <p>
                           To allow secure background synchronization, the spreadsheet must be shared.
                         </p>
-                        <ol className="list-decimal pl-4 space-y-1 text-[#475569]">
+                        <ol className="list-decimal pl-4 space-y-1 text-[#475569] dark:text-slate-300">
                           <li>Open your Google Spreadsheet.</li>
                           <li>Click the blue <strong>Share</strong> button in the top-right corner.</li>
                           <li>Under General access, change setting to <strong>&quot;Anyone with the link can view&quot;</strong>.</li>

@@ -122,15 +122,15 @@ export default function ChannelPartnerProfilePage() {
           {/* Quick Stats Header Summary */}
           <div className="grid grid-cols-3 gap-3 sm:gap-6 divide-x divide-gray-100 md:border-l md:border-gray-100 md:pl-8">
             <div className="px-2">
-              <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wide">Total Cases</p>
+              <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Total Cases</p>
               <p className="text-lg font-bold text-[#111827] mt-0.5">{stats?.allTime.totalLeads ? stats.allTime.totalLeads : "No cases"}</p>
             </div>
             <div className="pl-4">
-              <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wide">Disbursed Volume</p>
+              <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Disbursed Volume</p>
               <p className="text-lg font-bold text-[#2563EB] mt-0.5">{formatCurrency(stats?.allTime.disbursedAmount || 0)}</p>
             </div>
             <div className="pl-4">
-              <p className="text-[10px] font-bold text-red-500 uppercase tracking-wide">Commissions Due</p>
+              <p className="text-[0.625rem] font-bold text-red-500 uppercase tracking-wide">Commissions Due</p>
               <p className="text-lg font-bold text-red-500 mt-0.5">{formatCurrency(stats?.allTime.commissionPending || 0)}</p>
             </div>
           </div>
@@ -291,7 +291,7 @@ function OverviewTab({ partner, stats, updatePartner }: { partner: any; stats: a
           <div className="space-y-3 pt-2">
             <div className="p-3.5 bg-gray-50/70 border border-gray-100 rounded-xl flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wide">Current Month Cases</p>
+                <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Current Month Cases</p>
                 <p className="text-base font-bold text-[#111827] mt-0.5">{stats?.currentMonth.leads ? stats.currentMonth.leads : "No cases"}</p>
               </div>
               <Clock className="text-[#6B7280] w-5 h-5" />
@@ -299,7 +299,7 @@ function OverviewTab({ partner, stats, updatePartner }: { partner: any; stats: a
 
             <div className="p-3.5 bg-[#EFF6FF]/70 border border-blue-50 rounded-xl flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold text-[#2563EB] uppercase tracking-wide">Monthly Disbursed Vol</p>
+                <p className="text-[0.625rem] font-bold text-[#2563EB] uppercase tracking-wide">Monthly Disbursed Vol</p>
                 <p className="text-base font-bold text-[#2563EB] mt-0.5">{formatCurrency(stats?.currentMonth.amount || 0)}</p>
               </div>
               <DollarSign className="text-[#2563EB] w-5 h-5" />
@@ -307,7 +307,7 @@ function OverviewTab({ partner, stats, updatePartner }: { partner: any; stats: a
 
             <div className="p-3.5 bg-[#ECFDF5]/70 border border-emerald-50 rounded-xl flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wide">Monthly Commission</p>
+                <p className="text-[0.625rem] font-bold text-emerald-700 uppercase tracking-wide">Monthly Commission</p>
                 <p className="text-base font-bold text-[#22C55E] mt-0.5">{formatCurrency(stats?.currentMonth.commissionExpected || 0)}</p>
               </div>
               <Percent className="text-[#22C55E] w-5 h-5" />
@@ -1038,7 +1038,7 @@ function AnalyticsTab({ partnerId }: { partnerId: string }) {
       {/* Date Filters */}
       <div className="card p-4 flex flex-wrap items-center gap-4 bg-white/70">
         <div>
-          <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Start Date</label>
+          <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">Start Date</label>
           <input
             type="date"
             value={dateRange.startDate}
@@ -1047,7 +1047,7 @@ function AnalyticsTab({ partnerId }: { partnerId: string }) {
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">End Date</label>
+          <label className="block text-[0.625rem] font-bold text-[#6B7280] mb-0.5">End Date</label>
           <input
             type="date"
             value={dateRange.endDate}
@@ -1234,7 +1234,7 @@ function TransactionsTab({ partnerId, stats }: { partnerId: string; stats: any }
                     <td>
                       <div>
                         <p className="font-semibold text-sm">{tx.caseId?.applicantName || "—"}</p>
-                        <p className="text-[10px] text-[#6B7280] font-mono">{tx.caseId?.applicationNumber || "—"}</p>
+                        <p className="text-[0.625rem] text-[#6B7280] font-mono">{tx.caseId?.applicationNumber || "—"}</p>
                       </div>
                     </td>
                     <td className="font-mono text-xs font-bold">{tx.referenceNumber}</td>
@@ -1242,7 +1242,7 @@ function TransactionsTab({ partnerId, stats }: { partnerId: string; stats: any }
                     <td className="text-right font-bold text-green-600">{formatCurrency(tx.amount)}</td>
                     <td className="text-xs text-[#6B7280]">{tx.remarks || "—"}</td>
                     <td>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-green-50 text-green-700 rounded-full border border-green-200">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[0.625rem] font-bold bg-green-50 text-green-700 rounded-full border border-green-200">
                         Processed
                       </span>
                     </td>
@@ -1524,13 +1524,13 @@ function SettingsTab({ partner, updatePartner, deletePartner }: { partner: any; 
               </p>
             </div>
             {existingCreds?.hasLogin && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <CheckCircle size={11} />
                 Login Active
               </span>
             )}
             {!credsLoading && !existingCreds?.hasLogin && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                 <UserPlus size={11} />
                 No Login Yet
               </span>
@@ -1608,7 +1608,7 @@ function SettingsTab({ partner, updatePartner, deletePartner }: { partner: any; 
                   </button>
                 </div>
                 {credPassword && (
-                  <p className="text-[11px] text-[#6B7280] mt-1">
+                  <p className="text-[0.6875rem] text-[#6B7280] mt-1">
                     Password strength: {credPassword.length >= 12 ? "✅ Strong" : credPassword.length >= 8 ? "⚠️ Moderate" : "❌ Weak"}
                   </p>
                 )}
@@ -1625,7 +1625,7 @@ function SettingsTab({ partner, updatePartner, deletePartner }: { partner: any; 
                   <span>{existingCreds?.hasLogin ? "Update Credentials" : "Create Login Account"}</span>
                 </button>
                 {existingCreds?.hasLogin && credPassword && (
-                  <p className="text-[11px] text-amber-600 font-medium flex items-center gap-1">
+                  <p className="text-[0.6875rem] text-amber-600 font-medium flex items-center gap-1">
                     <AlertCircle size={11} />
                     Saving will immediately reset the partner's password.
                   </p>

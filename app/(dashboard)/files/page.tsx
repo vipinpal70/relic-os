@@ -159,14 +159,14 @@ export default function FilesPage() {
                             <button
                               key={f}
                               onClick={() => setSelectedFolder(f)}
-                              className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-[11px] transition-colors font-semibold ${selectedFolder === f
+                              className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-[0.6875rem] transition-colors font-semibold ${selectedFolder === f
                                   ? "bg-[#DBEAFE]/60 text-[#1D4ED8]"
                                   : "text-[#6B7280] hover:bg-[#F3F4F6]"
                                 }`}
                             >
                               <Folder size={11} />
                               {f === "Other" ? "Other Documents" : f}
-                              <span className="ml-auto text-[9px] bg-white border border-[#E5E7EB] text-[#6B7280] px-1.5 py-0.5 rounded-full font-bold">
+                              <span className="ml-auto text-[0.5625rem] bg-white border border-[#E5E7EB] text-[#6B7280] px-1.5 py-0.5 rounded-full font-bold">
                                 {getFolderFileCount(f)}
                               </span>
                             </button>
@@ -234,7 +234,7 @@ export default function FilesPage() {
                           <p className="text-sm font-bold text-[#111827] truncate" title={file.name}>
                             {file.name}
                           </p>
-                          <p className="text-[10px] text-[#9CA3AF] mt-0.5 font-semibold">
+                          <p className="text-[0.625rem] text-[#9CA3AF] mt-0.5 font-semibold">
                             Uploaded by {file.uploadedBy || "System"} · {new Date(file.createdAt).toLocaleDateString("en-IN")}
                           </p>
 

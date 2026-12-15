@@ -346,7 +346,7 @@ export default function TeamPage() {
                         </div>
                         <div>
                           <span className="font-semibold text-[#111827] text-sm block">{user.name}</span>
-                          <span className="text-[11px] text-[#9CA3AF] block font-medium">
+                          <span className="text-[0.6875rem] text-[#9CA3AF] block font-medium">
                             {user.role === "Channel Partner"
                               ? user.profile?.companyName || "Partner Profile"
                               : `${user.profile?.designation || "RM"} • ${user.profile?.department || "Sales"}`}
@@ -364,7 +364,7 @@ export default function TeamPage() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {user.tag ? (
-                        <span className="text-[11px] font-semibold bg-[#EFF6FF] text-[#2563EB] px-2 py-0.5 rounded-full border border-blue-100">
+                        <span className="text-[0.6875rem] font-semibold bg-[#EFF6FF] text-[#2563EB] px-2 py-0.5 rounded-full border border-blue-100">
                           {user.tag}
                         </span>
                       ) : (
