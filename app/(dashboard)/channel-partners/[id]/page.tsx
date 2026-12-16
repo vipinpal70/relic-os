@@ -1022,15 +1022,15 @@ function AnalyticsTab({ partnerId }: { partnerId: string }) {
   const COLORS = ["#2563EB", "#6366F1", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6"];
 
   const trendData = analytics?.monthlyTrends?.map((t: any) => ({
-    name: `${t._id.month}/${t._id.year}`,
-    "Loan Volume": t.totalDisbursedAmount || t.totalLoanAmount,
-    Commission: t.totalCommission,
+    name: `${t.month}/${t.year}`,
+    "Loan Volume": t.loanVolume || 0,
+    Commission: t.partnerCommission || 0,
   })) || [];
 
   const pieData = analytics?.loanTypes?.map((l: any) => ({
-    name: l._id,
-    value: l.totalDisbursedAmount || l.totalLoanAmount,
-    cases: l.casesCount,
+    name: l.name,
+    value: l.value || 0,
+    cases: l.count,
   })) || [];
 
   return (

@@ -295,7 +295,7 @@ function OverviewTab({ bank, stats, updateBank }: { bank: any; stats: any; updat
           <p className="text-xs text-[#6B7280]">Key performance indicators mapped to the current calendar month.</p>
 
           <div className="space-y-3 pt-2">
-            <div className="p-3.5 bg-gray-50/70 border border-gray-100 rounded-xl flex items-center justify-between">
+            <div className="p-3.5 bg-gray-50/70 dark:bg-[#0B1220] border border-gray-100 rounded-xl flex items-center justify-between">
               <div>
                 <p className="text-[0.625rem] font-bold text-[#6B7280] uppercase tracking-wide">Current Month Cases</p>
                 <p className="text-base font-bold text-[#111827] mt-0.5">{stats?.currentMonth.leads ? stats.currentMonth.leads : "No cases"}</p>
@@ -691,7 +691,7 @@ function CommissionTab({ bank, updateBank }: { bank: any; updateBank: any }) {
 
       <div className="space-y-4">
         {rules.map((row, idx) => (
-          <div key={idx} className="p-4 bg-gray-50/70 border border-[#ECEEF2] rounded-2xl relative flex flex-col gap-3">
+          <div key={idx} className="p-4 bg-gray-50/70 dark:bg-[#0B1220] border border-[#ECEEF2] rounded-2xl relative flex flex-col gap-3">
             <button
               onClick={() => handleRemoveRow(idx)}
               className="absolute top-3 right-3 text-gray-400 hover:text-red-500 transition-colors"
@@ -987,15 +987,15 @@ function AnalyticsTab({ bankId }: { bankId: string }) {
   const COLORS = ["#2563EB", "#6366F1", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6"];
 
   const trendData = analytics?.monthlyTrends?.map((t: any) => ({
-    name: `${t._id.month}/${t._id.year}`,
-    "Loan Volume": t.totalDisbursedAmount || t.totalLoanAmount,
-    Commission: t.totalCommission,
+    name: `${t.month}/${t.year}`,
+    "Loan Volume": t.loanVolume || 0,
+    Commission: t.bankCommission || 0,
   })) || [];
 
   const pieData = analytics?.loanTypes?.map((l: any) => ({
-    name: l._id,
-    value: l.totalDisbursedAmount || l.totalLoanAmount,
-    cases: l.casesCount,
+    name: l.name,
+    value: l.value || 0,
+    cases: l.count,
   })) || [];
 
   return (
@@ -1413,7 +1413,7 @@ function SettingsTab({ bank, updateBank, deleteBank }: { bank: any; updateBank: 
             <p className="text-sm text-[#6B7280] mt-0.5">Toggle lending eligibility. Deactivated banks cannot log new cases.</p>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-gray-50/70 border border-gray-100 rounded-2xl">
+          <div className="flex items-center justify-between p-4 bg-gray-50/70 dark:bg-[#0B1220] border border-gray-100 rounded-2xl">
             <div>
               <p className="text-xs font-bold text-[#111827]">Current Eligibility: {bank.status}</p>
               <p className="text-xs text-[#6B7280] mt-0.5">
