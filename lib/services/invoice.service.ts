@@ -51,7 +51,8 @@ export class InvoiceService {
 
   /**
    * Resolves the billing rate and commission for a lead line.
-   * Priority: explicit override > stored Commission record > entity commissionTable.
+   * Priority: invoice-time override > lead custom rate (isCustomRate, incl. 0%) >
+   * stored Commission rate > entity commissionTable.
    * The commission base is the disbursed amount (falling back to loan amount for
    * legacy leads where disbursedAmount was never set). Note this may differ from
    * the stored expectedCommission, which is computed on loanAmount at lead
@@ -62,15 +63,21 @@ export class InvoiceService {
     entity: any,
     commission?: ICommission,
     override?: { rate: number; commissionType: "Fixed" | "Percentage" }
-  ): { base: number; rate: number; commissionType: "Fixed" | "Percentage"; amount: number } {
+  ): { base: number; rate: number; commissionType: "Fixed" | "Percentage"; amount: number; isCustomRate: boolean } {
     const base = lead.disbursedAmount > 0 ? lead.disbursedAmount : lead.loanAmount;
 
     let rate: number;
     let commissionType: "Fixed" | "Percentage";
+    // A lead-level custom rate (even 0%) is authoritative and must not fall through to the table.
+    let isCustomRate = false;
 
     if (override) {
       rate = override.rate;
       commissionType = override.commissionType;
+    } else if (commission && commission.isCustomRate) {
+      rate = commission.rate;
+      commissionType = commission.commissionType;
+      isCustomRate = true;
     } else if (commission && commission.rate > 0) {
       rate = commission.rate;
       commissionType = commission.commissionType;
@@ -86,7 +93,7 @@ export class InvoiceService {
     }
 
     const amount = commissionType === "Fixed" ? round2(rate) : round2((base * rate) / 100);
-    return { base, rate, commissionType, amount };
+    return { base, rate, commissionType, amount, isCustomRate };
   }
 
   /**
@@ -125,7 +132,7 @@ export class InvoiceService {
     const data = leads
       .filter((lead) => !commByCase.get(lead._id.toString())?.invoiceId)
       .map((lead) => {
-        const { base, rate, commissionType, amount } = this.resolveLine(
+        const { base, rate, commissionType, amount, isCustomRate } = this.resolveLine(
           lead,
           entity,
           commByCase.get(lead._id.toString())
@@ -136,7 +143,8 @@ export class InvoiceService {
           suggestedRate: rate,
           suggestedCommissionType: commissionType,
           suggestedCommission: amount,
-          needsRateOverride: rate <= 0,
+          isCustomRate,
+          needsRateOverride: rate <= 0 && !isCustomRate,
         };
       });
 
@@ -188,13 +196,13 @@ export class InvoiceService {
 
     const lineItems: IInvoiceLineItem[] = leads.map((lead) => {
       const override = lineOverrides?.[lead._id.toString()];
-      const { base, rate, commissionType, amount } = this.resolveLine(
+      const { base, rate, commissionType, amount, isCustomRate } = this.resolveLine(
         lead,
         entity,
         commByCase.get(lead._id.toString()),
         override
       );
-      if (rate <= 0 && !override) {
+      if (rate <= 0 && !override && !isCustomRate) {
         throw new InvoiceError(
           `No commission rule matches application ${lead.applicationNumber}. Set a custom rate for it.`,
           422

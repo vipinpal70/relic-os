@@ -63,6 +63,7 @@ export interface BillableLead {
   suggestedCommissionType: "Fixed" | "Percentage";
   suggestedCommission: number;
   needsRateOverride: boolean;
+  isCustomRate?: boolean;
 }
 
 export interface GenerateInvoicePayload {
@@ -161,6 +162,8 @@ export function useInvoices(
     data: invoicesQuery.data?.data || [],
     total: invoicesQuery.data?.total || 0,
     isLoading: invoicesQuery.isLoading,
+    isFetching: invoicesQuery.isFetching,
+    refetch: invoicesQuery.refetch,
     error: invoicesQuery.error,
     generateInvoice: generateInvoiceMutation.mutateAsync,
     isGenerating: generateInvoiceMutation.isPending,
@@ -210,6 +213,8 @@ export function useBillableLeads(params: {
     data: billableQuery.data?.data || [],
     total: billableQuery.data?.total || 0,
     isLoading: billableQuery.isLoading,
+    isFetching: billableQuery.isFetching,
+    refetch: billableQuery.refetch,
     error: billableQuery.error,
   };
 }

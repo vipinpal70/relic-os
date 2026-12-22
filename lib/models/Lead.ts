@@ -1,5 +1,17 @@
 import mongoose, { Schema, Document } from "mongoose";
 
+/**
+ * A per-lead custom commission rate (percentage only). Only ever written by the
+ * dedicated /api/leads/[id]/commission-override endpoint (Admin / Super Admin).
+ * A missing party key means "use the party's rate table".
+ */
+export interface ICommissionOverride {
+  rate: number; // 0–100, percent of loan amount
+  reason: string;
+  setBy: string;
+  setAt: Date;
+}
+
 export interface ILead extends Document {
   applicationNumber: string;
   applicantName: string;
@@ -25,6 +37,11 @@ export interface ILead extends Document {
   partnerPaidCommission: number;
   partnerPendingCommission: number;
 
+  commissionOverrides?: {
+    bank?: ICommissionOverride;
+    partner?: ICommissionOverride;
+  };
+
   remarks?: string;
   createdBy?: string;
   updatedBy?: string;
@@ -32,6 +49,16 @@ export interface ILead extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const CommissionOverrideSchema = new Schema(
+  {
+    rate: { type: Number, required: true, min: 0, max: 100 },
+    reason: { type: String, required: true, trim: true },
+    setBy: { type: String, required: true },
+    setAt: { type: Date, required: true },
+  },
+  { _id: false }
+);
 
 const LeadSchema = new Schema<ILead>(
   {
@@ -66,6 +93,11 @@ const LeadSchema = new Schema<ILead>(
     partnerExpectedCommission: { type: Number, default: 0 },
     partnerPaidCommission: { type: Number, default: 0 },
     partnerPendingCommission: { type: Number, default: 0 },
+
+    commissionOverrides: {
+      bank: { type: CommissionOverrideSchema },
+      partner: { type: CommissionOverrideSchema },
+    },
 
     remarks: { type: String },
     createdBy: { type: String, default: "System" },

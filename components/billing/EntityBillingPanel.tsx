@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Landmark, Users, Building2 } from "lucide-react";
+import { FileText, Landmark, Users, Building2, RefreshCw } from "lucide-react";
 import { useBanks } from "@/lib/hooks/useBanks";
 import { useChannelPartners } from "@/lib/hooks/useChannelPartners";
 import { useCorporates } from "@/lib/hooks/useCorporates";
@@ -62,6 +62,13 @@ export function EntityBillingPanel({
     { entityType, entityId, page: historyPage, limit: HISTORY_PAGE_SIZE },
     { enabled: !!entityId }
   );
+
+  // Hard refresh: bypasses the 1-minute client cache so lead/rate edits show immediately
+  const refreshing = billable.isFetching || invoices.isFetching;
+  const handleRefresh = async () => {
+    await Promise.all([billable.refetch(), invoices.refetch()]);
+    setSelected([]); // selection may reference rows that changed or disappeared
+  };
 
   const selectedLeads = billable.data.filter((l) => selected.includes(l._id));
   const selectedDisbursed = selectedLeads.reduce((sum, l) => sum + l.billableAmount, 0);
@@ -154,6 +161,16 @@ export function EntityBillingPanel({
             className="px-3 py-2 border border-[#E5E7EB] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
           />
         </div>
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={!entityId || refreshing}
+          title="Fetch the latest leads, rates and invoices"
+          className="flex items-center gap-1.5 px-3 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#374151] bg-white hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >
+          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          {refreshing ? "Refreshing..." : "Refresh"}
+        </button>
       </div>
 
       {!entityId ? (

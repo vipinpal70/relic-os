@@ -6,6 +6,9 @@ export interface ICommission extends Document {
   entityId: mongoose.Types.ObjectId;
   rate: number;
   commissionType: "Fixed" | "Percentage";
+  // True when `rate` came from a per-lead override rather than the party's table.
+  // Lets a custom 0% rate be told apart from "no matching rule" (also rate 0).
+  isCustomRate: boolean;
   expectedCommission: number;
   paidCommission: number;
   pendingCommission: number;
@@ -32,6 +35,7 @@ const CommissionSchema = new Schema<ICommission>(
     },
     rate: { type: Number, required: true, min: 0 },
     commissionType: { type: String, enum: ["Fixed", "Percentage"], default: "Percentage" },
+    isCustomRate: { type: Boolean, default: false },
     expectedCommission: { type: Number, required: true, min: 0 },
     paidCommission: { type: Number, default: 0, min: 0 },
     pendingCommission: { type: Number, required: true, min: 0 },

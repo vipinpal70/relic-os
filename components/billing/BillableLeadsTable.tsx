@@ -92,7 +92,14 @@ export function BillableLeadsTable({
                     No rate rule
                   </span>
                 ) : (
-                  formatRate(lead)
+                  <>
+                    {formatRate(lead)}
+                    {lead.isCustomRate && (
+                      <span className="ml-1.5 px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full text-[10px] font-bold">
+                        Custom
+                      </span>
+                    )}
+                  </>
                 )}
               </td>
               <td className="text-right font-semibold text-green-600">

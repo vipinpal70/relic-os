@@ -76,7 +76,17 @@ export class CommissionService {
   }
 
   /**
+   * Percentage amount for a lead-level custom rate (same rounding as the table path).
+   */
+  calculateOverrideAmount(base: number, rate: number): number {
+    return Math.round(base * (rate / 100) * 100) / 100;
+  }
+
+  /**
    * Calculates and saves commissions for a lead (Bank, Channel Partner and Corporate).
+   *
+   * A per-lead custom rate (lead.commissionOverrides.bank / .partner, percentage only)
+   * wins over the party's rate table. Corporate has no override.
    *
    * Rules, kept in line with invoicing (InvoiceService.resolveLine):
    * - base: disbursed amount, falling back to loan amount when not set
@@ -105,7 +115,8 @@ export class CommissionService {
     const upsertFor = async (
       entityType: "Bank" | "ChannelPartner" | "Corporate",
       entityId: mongoose.Types.ObjectId,
-      entity: { status?: string; commissionTable?: ICommissionRule[] } | null
+      entity: { status?: string; commissionTable?: ICommissionRule[] } | null,
+      customRate?: number
     ): Promise<{ expected: number; paid: number; pending: number }> => {
       const existing = await this.commissionRepo.findOne({ caseId: lead._id, entityType });
 
@@ -121,11 +132,18 @@ export class CommissionService {
       let expected = 0;
       let rate = 0;
       let commissionType: "Fixed" | "Percentage" = "Percentage";
+      let isCustomRate = false;
       if (entity && entity.status === "Active") {
-        const calc = this.calculateCommissionAmount(base, lead.loanType, entity.commissionTable || [], dateStr);
-        rate = calc.rate;
-        commissionType = calc.commissionType;
-        expected = isEarning ? calc.amount : 0;
+        if (typeof customRate === "number") {
+          rate = customRate;
+          isCustomRate = true;
+          expected = isEarning ? this.calculateOverrideAmount(base, customRate) : 0;
+        } else {
+          const calc = this.calculateCommissionAmount(base, lead.loanType, entity.commissionTable || [], dateStr);
+          rate = calc.rate;
+          commissionType = calc.commissionType;
+          expected = isEarning ? calc.amount : 0;
+        }
       }
 
       const paid = existing ? existing.paidCommission : 0;
@@ -137,6 +155,7 @@ export class CommissionService {
         entityId,
         rate,
         commissionType,
+        isCustomRate,
         expectedCommission: expected,
         paidCommission: paid,
         pendingCommission: pending,
@@ -149,12 +168,14 @@ export class CommissionService {
 
     // 1. Bank
     const bankTotals = bankId
-      ? await upsertFor("Bank", bankId, await Bank.findById(bankId))
+      ? await upsertFor("Bank", bankId, await Bank.findById(bankId), lead.commissionOverrides?.bank?.rate)
       : { expected: 0, paid: 0, pending: 0 };
 
     // 2. Channel Partner
     const partnerTotals = partnerId
-      ? await upsertFor("ChannelPartner", partnerId, await ChannelPartner.findById(partnerId))
+      ? await upsertFor(
+          "ChannelPartner", partnerId, await ChannelPartner.findById(partnerId), lead.commissionOverrides?.partner?.rate
+        )
       : { expected: 0, paid: 0, pending: 0 };
 
     // 3. Corporate (no summary fields on Lead; tracked on the Commission record only)

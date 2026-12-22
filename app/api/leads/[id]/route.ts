@@ -109,11 +109,28 @@ export async function PATCH(
       (data.disbursedAmount !== undefined && data.disbursedAmount !== originalLead.disbursedAmount) ||
       newCreatedAt !== undefined;
 
-    // Update fields
+    // Update fields. `data` only holds zod-validated keys, so commissionOverrides
+    // can never be set here — it has its own Admin-only endpoint.
     const updates: any = {
       ...data,
       updatedBy: user.name,
     };
+
+    // A custom rate belongs to a specific bank / partner. If either changes, drop the
+    // old custom rate so it is not silently applied to a different party.
+    // (refIdStr reads the real ObjectId from the populated original lead)
+    const bankChanged = data.bankId !== undefined && data.bankId !== refIdStr(originalLead.bankId);
+    const partnerChanged =
+      data.channelPartnerId !== undefined && data.channelPartnerId !== refIdStr(originalLead.channelPartnerId);
+    const clearedOverrides: string[] = [];
+    if (bankChanged && originalLead.commissionOverrides?.bank) {
+      updates.$unset = { ...updates.$unset, "commissionOverrides.bank": "" };
+      clearedOverrides.push("bank");
+    }
+    if (partnerChanged && originalLead.commissionOverrides?.partner) {
+      updates.$unset = { ...updates.$unset, "commissionOverrides.partner": "" };
+      clearedOverrides.push("partner");
+    }
 
     if (data.status && data.status !== originalLead.status) {
       if (data.status === "Disbursed") {
@@ -154,6 +171,9 @@ export async function PATCH(
       details: `Lead updated. Status: ${finalLead!.status}. Recalculation: ${needsRecalc ? "Yes" : "No"}.` +
         (newCreatedAt
           ? ` Creation date changed from ${new Date(originalLead.createdAt).toLocaleDateString("en-IN")} to ${newCreatedAt.toLocaleDateString("en-IN")}.`
+          : "") +
+        (clearedOverrides.length
+          ? ` Custom ${clearedOverrides.join(" and ")} commission rate removed because the ${clearedOverrides.join("/")} changed.`
           : ""),
       performedBy: user.name,
     });

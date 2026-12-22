@@ -13,9 +13,10 @@ import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatCurrency, formatDate, toYMD } from "@/lib/utils";
-import { useSession } from "@/components/providers/SessionProvider";
 import { toast } from "sonner";
 import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
+import { useSession } from "@/components/providers/SessionProvider";
+import { CommissionOverridePanel } from "@/components/leads/CommissionOverridePanel";
 
 const tabs = ["Overview", "Documents", "Timeline"];
 
@@ -32,6 +33,8 @@ const LEAD_STATUS_OPTIONS = [
 export default function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
+  const { user } = useSession();
+  const canOverrideCommission = user?.role === "Super Admin" || user?.role === "Admin";
 
   // States
   const [activeTab, setActiveTab] = useState("Overview");
@@ -43,7 +46,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   // Sub-resource states
   const [activities, setActivities] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
-  const [commission, setCommission] = useState<any | null>(null);
 
   // Modal control states
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -69,9 +71,15 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [editError, setEditError] = useState("");
 
   // Only admins may change a lead's creation date (enforced by the API too)
-  const { user } = useSession();
   const canEditCreatedAt = ["super admin", "admin"].includes((user?.role || "").toLowerCase());
   const [createdAtInput, setCreatedAtInput] = useState("");
+
+  // Custom commission rate fields in the edit modal (Admin / Super Admin only).
+  // Stored as strings so an empty box means "no custom rate".
+  type RateInfo = { rate: number | null; locked: boolean; lockedReason: string | null };
+  const [rateOriginal, setRateOriginal] = useState<{ bank: RateInfo | null; partner: RateInfo | null }>({ bank: null, partner: null });
+  const [rateForm, setRateForm] = useState({ bank: "", partner: "", reason: "" });
+  const [overrideKey, setOverrideKey] = useState(0);
 
   const [statusForm, setStatusForm] = useState({
     status: "Underwriting",
@@ -117,12 +125,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       setSelectedFile(e.target.files[0]);
     }
   };
-
-  const [commissionForm, setCommissionForm] = useState({
-    payoutRate: 1.5,
-    commissionType: "Bank",
-    status: "Unpaid",
-  });
 
   const [commentInput, setCommentInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -180,23 +182,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const fetchCommission = async () => {
-    try {
-      const res = await fetch(`/api/leads/${id}/commissions`);
-      if (res.ok) {
-        const data = await res.json();
-        setCommission(data);
-        setCommissionForm({
-          payoutRate: data.payoutRate,
-          commissionType: data.commissionType,
-          status: data.status,
-        });
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   const fetchCommissionsData = async () => {
     try {
       const banksRes = await fetch("/api/banks?limit=100");
@@ -243,7 +228,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     await fetchLead();
     await fetchActivities();
     await fetchDocuments();
-    await fetchCommission();
     await fetchCommissionsData();
     setLoading(false);
   };
@@ -253,7 +237,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   }, [id]);
 
   // Actions
-  const openEditModal = () => {
+  const openEditModal = async () => {
     setEditForm({
       applicantName: lead.applicant_name,
       email: lead.email,
@@ -268,7 +252,43 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     });
     setCreatedAtInput(lead.created_at ? toYMD(new Date(lead.created_at)) : "");
     setEditError("");
+    setRateForm({ bank: "", partner: "", reason: "" });
+    setRateOriginal({ bank: null, partner: null });
     setIsEditOpen(true);
+    if (canOverrideCommission) {
+      try {
+        const res = await fetch(`/api/leads/${id}/commission-override`);
+        if (res.ok) {
+          const d = await res.json();
+          const pick = (p: any): RateInfo | null =>
+            p ? { rate: p.override ? p.override.rate : null, locked: p.locked, lockedReason: p.lockedReason } : null;
+          const orig = { bank: pick(d.bank), partner: pick(d.partner) };
+          setRateOriginal(orig);
+          setRateForm({
+            bank: orig.bank?.rate != null ? String(orig.bank.rate) : "",
+            partner: orig.partner?.rate != null ? String(orig.partner.rate) : "",
+            reason: "",
+          });
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  // Which custom-rate boxes did the user actually change? (null = cleared)
+  const changedRates = (): { party: "bank" | "partner"; rate: number | null }[] => {
+    if (!canOverrideCommission) return [];
+    const out: { party: "bank" | "partner"; rate: number | null }[] = [];
+    for (const party of ["bank", "partner"] as const) {
+      const orig = rateOriginal[party];
+      if (!orig || orig.locked) continue;
+      if (party === "partner" && !editForm.channelPartnerId) continue;
+      const raw = rateForm[party].trim();
+      const next = raw === "" ? null : Number(raw);
+      if (next !== orig.rate) out.push({ party, rate: next });
+    }
+    return out;
   };
 
   // Sends createdAt only when an admin actually changed the date; the original
@@ -289,8 +309,21 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setEditError("");
+
+    const rateChanges = changedRates();
+    for (const c of rateChanges) {
+      if (c.rate !== null && (!Number.isFinite(c.rate) || c.rate < 0 || c.rate > 100)) {
+        setEditError("Custom commission rate must be between 0 and 100.");
+        return;
+      }
+    }
+    if (rateChanges.length > 0 && rateForm.reason.trim().length < 3) {
+      setEditError("Please give a reason for changing the custom commission rate.");
+      return;
+    }
+
+    setSaving(true);
     try {
       const res = await fetch(`/api/leads/${id}`, {
         method: "PATCH",
@@ -298,10 +331,22 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         body: JSON.stringify(buildEditPayload()),
       });
       if (res.ok) {
+        // Lead saved; now apply custom rates (each guarded server-side).
+        for (const c of rateChanges) {
+          const r = await fetch(`/api/leads/${id}/commission-override`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ party: c.party, rate: c.rate, reason: rateForm.reason.trim() }),
+          });
+          if (!r.ok) {
+            const body = await r.json().catch(() => ({} as any));
+            toast.error(`Lead saved, but the ${c.party} custom rate was not changed: ${body.error || "failed"}`);
+          }
+        }
         setIsEditOpen(false);
+        setOverrideKey((k) => k + 1);
         await fetchLead();
         await fetchActivities();
-        await fetchCommission(); // amount/bank/partner changes trigger recalculation
       } else {
         const data = await res.json().catch(() => ({} as any));
         if (data.details) {
@@ -335,7 +380,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         setIsStatusOpen(false);
         await fetchLead();
         await fetchActivities();
-        await fetchCommission(); // status changes can update payout base values
       } else {
         alert("Failed to transition status.");
       }
@@ -407,29 +451,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     } finally {
       setSaving(false);
       setUploadProgress(null);
-    }
-  };
-
-  const handleCommissionSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/leads/${id}/commissions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(commissionForm),
-      });
-      if (res.ok) {
-        await fetchCommission();
-        await fetchActivities();
-        alert("Commission settings updated successfully.");
-      } else {
-        alert("Failed to save commission rates.");
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -656,6 +677,10 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                     ))}
                   </div>
                 </div>
+
+                {canOverrideCommission && (
+                  <CommissionOverridePanel key={overrideKey} leadId={id} />
+                )}
 
                 {lead.remarks && (
                   <div className="lg:col-span-2 card p-5 bg-white border border-[#E5E7EB] rounded-xl shadow-sm">
@@ -946,6 +971,52 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       ))}
                     </select>
                   </div>
+
+                  {/* Custom commission rate (Admin / Super Admin only) */}
+                  {canOverrideCommission && rateOriginal.bank && (
+                    <div className="space-y-1.5">
+                      <label className="text-[#374151]">Custom Bank Commission (%)</label>
+                      <input
+                        type="number" min={0} max={100} step="0.01" inputMode="decimal"
+                        value={rateForm.bank}
+                        disabled={rateOriginal.bank.locked}
+                        onChange={(e) => setRateForm({ ...rateForm, bank: e.target.value })}
+                        placeholder="Leave empty to use bank's rate table"
+                        className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white disabled:bg-[#F3F4F6] disabled:cursor-not-allowed"
+                      />
+                      {rateOriginal.bank.locked && (
+                        <p className="text-[10px] font-normal text-[#6B7280]">{rateOriginal.bank.lockedReason}</p>
+                      )}
+                    </div>
+                  )}
+                  {canOverrideCommission && rateOriginal.partner && editForm.channelPartnerId && (
+                    <div className="space-y-1.5">
+                      <label className="text-[#374151]">Custom Partner Commission (%)</label>
+                      <input
+                        type="number" min={0} max={100} step="0.01" inputMode="decimal"
+                        value={rateForm.partner}
+                        disabled={rateOriginal.partner.locked}
+                        onChange={(e) => setRateForm({ ...rateForm, partner: e.target.value })}
+                        placeholder="Leave empty to use partner's rate table"
+                        className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white disabled:bg-[#F3F4F6] disabled:cursor-not-allowed"
+                      />
+                      {rateOriginal.partner.locked && (
+                        <p className="text-[10px] font-normal text-[#6B7280]">{rateOriginal.partner.lockedReason}</p>
+                      )}
+                    </div>
+                  )}
+                  {changedRates().length > 0 && (
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label className="text-[#374151]">Reason for custom rate change</label>
+                      <input
+                        type="text" maxLength={500}
+                        value={rateForm.reason}
+                        onChange={(e) => setRateForm({ ...rateForm, reason: e.target.value })}
+                        placeholder="Required"
+                        className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white"
+                      />
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <label className="text-[#374151]">Assigned RM</label>
