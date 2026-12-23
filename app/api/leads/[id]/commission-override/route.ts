@@ -9,6 +9,7 @@ import Bank from "@/lib/models/Bank";
 import ChannelPartner from "@/lib/models/ChannelPartner";
 import Commission from "@/lib/models/Commission";
 import ActivityLog from "@/lib/models/ActivityLog";
+import { istYMD } from "@/lib/utils";
 
 const commissionService = new CommissionService();
 
@@ -25,7 +26,7 @@ const PARTY = {
 function engineInputs(lead: any) {
   return {
     base: lead.disbursedAmount > 0 ? lead.disbursedAmount : lead.loanAmount,
-    dateStr: lead.disbursedDate || lead.createdAt.toISOString().split("T")[0],
+    dateStr: lead.disbursedDate || istYMD(lead.createdAt),
     isEarning: COMMISSION_EARNING_STATUSES.includes(lead.status),
   };
 }

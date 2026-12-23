@@ -123,7 +123,7 @@ export async function POST() {
     const statusIdx = getIndex(["status", "lead status", "application status"]);
     const remarksIdx = getIndex(["remarks", "note", "comment", "remarks/notes"]);
     const disbursedAmountIdx = getIndex(["disbursed amount", "disbursed", "disbursement amount", "disbursed_amount"]);
-    const approvedDateIdx = getIndex(["approved date", "approval date", "approved dt", "approved_date"]);
+    const approvedDateIdx = getIndex(["sanction date", "sanctioned date", "sanction_date", "approved date", "approval date", "approved dt", "approved_date"]);
     const disbursedDateIdx = getIndex(["disbursed date", "disbursement date", "disbursed dt", "disbursed_date"]);
     const createdAtIdx = getIndex(["date", "created at", "timestamp", "creation date", "created_at"]);
 
@@ -239,7 +239,7 @@ export async function POST() {
             assignedUserId,
             status,
             disbursedAmount: disbursed_amount,
-            approvedDate: approved_date,
+            sanctionedDate: approved_date,
             disbursedDate: disbursed_date,
             remarks,
             createdAt: created_at,

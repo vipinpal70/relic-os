@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongodb";
-import { formatLead } from "@/lib/utils";
+import { formatLead, todayYMD, istYMD } from "@/lib/utils";
 import { verifyPermission, getChannelPartnerScope } from "@/lib/middlewares/auth.middleware";
-import { LeadValidationSchema } from "@/lib/validations/lead.validation";
+import { LeadUpdateValidationSchema } from "@/lib/validations/lead.validation";
 import { LeadRepository } from "@/lib/repositories/lead.repository";
 import { CommissionService } from "@/lib/services/commission.service";
 import ActivityLog from "@/lib/models/ActivityLog";
@@ -61,7 +61,10 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const validationResult = LeadValidationSchema.partial().safeParse(body);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+    const validationResult = LeadUpdateValidationSchema.safeParse(body);
 
     if (!validationResult.success) {
       return NextResponse.json(
@@ -70,7 +73,46 @@ export async function PATCH(
       );
     }
 
-    const data = validationResult.data;
+    // Only keep keys the client actually sent. Optional fields with transforms
+    // can come back as `undefined` even when absent; never let those (or any
+    // schema default) overwrite stored values.
+    const data: Record<string, any> = Object.fromEntries(
+      Object.entries(validationResult.data).filter(([key]) => key in body)
+    );
+
+    // Optional references sent as "" mean "remove" (e.g. clear the partner)
+    const unsetFields: Record<string, ""> = {};
+    for (const key of ["channelPartnerId", "corporateId", "assignedUserId", "disbursedDate", "sanctionedDate"]) {
+      if (key in data && (data[key] === undefined || data[key] === "")) {
+        delete data[key];
+        unsetFields[key] = "";
+      }
+    }
+
+    // Date checks: neither date may be in the future, and a lead cannot be
+    // disbursed before it was sanctioned.
+    const today = todayYMD();
+    if (data.disbursedDate && data.disbursedDate > today) {
+      return NextResponse.json({ error: "Disbursed date cannot be in the future" }, { status: 400 });
+    }
+    if (data.sanctionedDate) {
+      const sanctioned = new Date(data.sanctionedDate);
+      if (sanctioned.getTime() > Date.now() + 60 * 1000) {
+        return NextResponse.json({ error: "Sanction date cannot be in the future" }, { status: 400 });
+      }
+      data.sanctionedDate = sanctioned.toISOString();
+    }
+    if (data.disbursedDate !== undefined || data.sanctionedDate !== undefined) {
+      const effDisbursed = "disbursedDate" in unsetFields ? "" : data.disbursedDate ?? originalLead.disbursedDate;
+      const effSanctionedRaw =
+        "sanctionedDate" in unsetFields ? "" : data.sanctionedDate ?? originalLead.sanctionedDate ?? originalLead.approvedDate;
+      const effSanctioned = effSanctionedRaw
+        ? /^\d{4}-\d{2}-\d{2}$/.test(effSanctionedRaw) ? effSanctionedRaw : istYMD(new Date(effSanctionedRaw))
+        : "";
+      if (effDisbursed && effSanctioned && effDisbursed < effSanctioned) {
+        return NextResponse.json({ error: "Disbursed date cannot be before the sanction date" }, { status: 400 });
+      }
+    }
 
     // Creation date is not part of the lead schema: only admins may change it
     let newCreatedAt: Date | undefined;
@@ -105,8 +147,14 @@ export async function PATCH(
       (data.bankId !== undefined && data.bankId !== refIdStr(originalLead.bankId)) ||
       (data.channelPartnerId !== undefined && data.channelPartnerId !== refIdStr(originalLead.channelPartnerId)) ||
       (data.corporateId !== undefined && data.corporateId !== refIdStr(originalLead.corporateId)) ||
+      // Partner / corporate removed from the lead
+      ("channelPartnerId" in unsetFields && !!originalLead.channelPartnerId) ||
+      ("corporateId" in unsetFields && !!originalLead.corporateId) ||
       (data.status !== undefined && data.status !== originalLead.status) ||
       (data.disbursedAmount !== undefined && data.disbursedAmount !== originalLead.disbursedAmount) ||
+      // The disbursed date picks which commission rule applies
+      (data.disbursedDate !== undefined && data.disbursedDate !== originalLead.disbursedDate) ||
+      "disbursedDate" in unsetFields ||
       newCreatedAt !== undefined;
 
     // Update fields. `data` only holds zod-validated keys, so commissionOverrides
@@ -115,13 +163,17 @@ export async function PATCH(
       ...data,
       updatedBy: user.name,
     };
+    if (Object.keys(unsetFields).length > 0) {
+      updates.$unset = { ...unsetFields };
+    }
 
     // A custom rate belongs to a specific bank / partner. If either changes, drop the
     // old custom rate so it is not silently applied to a different party.
     // (refIdStr reads the real ObjectId from the populated original lead)
     const bankChanged = data.bankId !== undefined && data.bankId !== refIdStr(originalLead.bankId);
     const partnerChanged =
-      data.channelPartnerId !== undefined && data.channelPartnerId !== refIdStr(originalLead.channelPartnerId);
+      (data.channelPartnerId !== undefined && data.channelPartnerId !== refIdStr(originalLead.channelPartnerId)) ||
+      ("channelPartnerId" in unsetFields && !!originalLead.channelPartnerId);
     const clearedOverrides: string[] = [];
     if (bankChanged && originalLead.commissionOverrides?.bank) {
       updates.$unset = { ...updates.$unset, "commissionOverrides.bank": "" };
@@ -134,17 +186,26 @@ export async function PATCH(
 
     if (data.status && data.status !== originalLead.status) {
       if (data.status === "Disbursed") {
-        // Keep an existing disbursed date (e.g. imported from the sheet)
-        if (!originalLead.disbursedDate) {
-          updates.disbursedDate = new Date().toISOString().split("T")[0];
+        // Default the disbursed date to today, unless the user entered one or
+        // the lead already has one (e.g. imported from the sheet)
+        if (!data.disbursedDate && !originalLead.disbursedDate) {
+          updates.disbursedDate = today;
+          if (updates.$unset) delete updates.$unset.disbursedDate;
         }
-        if (updates.disbursedAmount === undefined || updates.disbursedAmount === 0) {
+        const amount = updates.disbursedAmount ?? originalLead.disbursedAmount;
+        if (!amount) {
           updates.disbursedAmount = data.loanAmount ?? originalLead.loanAmount;
         }
       } else if (data.status === "Approved" || data.status === "Sanctioned") {
-        updates.approvedDate = new Date().toISOString().split("T")[0];
+        // Default the sanction date to the moment the status changed, unless the user entered one
+        if (!data.sanctionedDate) {
+          updates.sanctionedDate = new Date().toISOString();
+          if (updates.$unset) delete updates.$unset.sanctionedDate;
+        }
       }
     }
+
+    if (updates.$unset && Object.keys(updates.$unset).length === 0) delete updates.$unset;
 
     const updatedLead = await leadRepo.update(id, updates);
     if (!updatedLead) {

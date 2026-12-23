@@ -7,6 +7,9 @@ import ActivityLog from "@/lib/models/ActivityLog";
 export async function GET(request: Request) {
   try {
     await dbConnect();
+    const authResult = await verifyPermission();
+    if (authResult instanceof NextResponse) return authResult;
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
 
@@ -38,7 +41,8 @@ export async function POST(request: Request) {
 
     const cleanName = name.trim();
     const exists = await LoanType.findOne({
-      name: { $regex: new RegExp(`^${cleanName}$`, "i") },
+      // Escape the name: "Loan (Secured)" or "Gold+" must match literally
+      name: { $regex: new RegExp(`^${cleanName.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") },
       isDeleted: false,
     });
 

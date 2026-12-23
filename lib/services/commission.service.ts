@@ -7,6 +7,7 @@ import Corporate from "@/lib/models/Corporate";
 import Lead from "@/lib/models/Lead";
 import Commission from "@/lib/models/Commission";
 import ActivityLog from "@/lib/models/ActivityLog";
+import { istYMD } from "@/lib/utils";
 
 /**
  * Statuses at which the loan has been disbursed and commission is earned.
@@ -28,7 +29,7 @@ export class CommissionService {
    * Helper to format a Date object as YYYY-MM-DD
    */
   private formatDate(date: Date): string {
-    return date.toISOString().split("T")[0];
+    return istYMD(date);
   }
 
   /**

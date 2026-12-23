@@ -36,19 +36,24 @@ const ChannelPartnerBaseSchema = z.object({
     .regex(/^[A-Z]{5}\d{4}[A-Z]{1}$/, "Invalid PAN format (e.g. ABCDE1234F)")
     .optional()
     .or(z.literal("")),
-  status: z.enum(["Active", "Inactive"]).default("Active"),
+  status: z.enum(["Active", "Inactive"]),
   notes: z.string().optional().or(z.literal("")),
   profileImage: z.string().optional().or(z.literal("")),
-  commissionTable: z.array(CommissionRuleValidationSchema).default([]),
+  commissionTable: z.array(CommissionRuleValidationSchema),
 });
 
-export const ChannelPartnerValidationSchema = ChannelPartnerBaseSchema.refine(
+export const ChannelPartnerValidationSchema = ChannelPartnerBaseSchema.extend({
+  status: ChannelPartnerBaseSchema.shape.status.default("Active"),
+  commissionTable: ChannelPartnerBaseSchema.shape.commissionTable.default([]),
+}).refine(
   data => noDuplicateLoanTypes.check(data.commissionTable),
   { message: noDuplicateLoanTypes.message, path: noDuplicateLoanTypes.path }
 );
 
 // Zod v4 forbids .partial() on schemas with object-level refinements,
 // so the update schema is built from the base object before refining.
+// No defaults here: zod v4 applies .default() inside .partial(), which would
+// wipe commissionTable / reactivate status on a partial PATCH.
 export const ChannelPartnerUpdateValidationSchema = ChannelPartnerBaseSchema.partial().refine(
   data => noDuplicateLoanTypes.check(data.commissionTable),
   { message: noDuplicateLoanTypes.message, path: noDuplicateLoanTypes.path }

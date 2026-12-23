@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongodb";
-import { formatLead } from "@/lib/utils";
+import { formatLead, todayYMD } from "@/lib/utils";
 import { verifyPermission, getChannelPartnerScope } from "@/lib/middlewares/auth.middleware";
 import { LeadValidationSchema } from "@/lib/validations/lead.validation";
 import { LeadRepository } from "@/lib/repositories/lead.repository";
@@ -108,13 +108,17 @@ export async function POST(request: Request) {
       updatedBy: user.name,
     };
 
+    // Empty strings from optional date inputs mean "not set"
+    if (!leadData.disbursedDate) delete leadData.disbursedDate;
+    if (!leadData.sanctionedDate) delete leadData.sanctionedDate;
+
     if (data.status === "Disbursed") {
-      leadData.disbursedDate = new Date().toISOString().split("T")[0];
+      if (!leadData.disbursedDate) leadData.disbursedDate = todayYMD();
       if (data.disbursedAmount === 0) {
         leadData.disbursedAmount = data.loanAmount;
       }
     } else if (data.status === "Approved" || data.status === "Sanctioned") {
-      leadData.approvedDate = new Date().toISOString().split("T")[0];
+      if (!leadData.sanctionedDate) leadData.sanctionedDate = new Date().toISOString();
     }
 
     const newLead = await leadRepo.create(leadData);

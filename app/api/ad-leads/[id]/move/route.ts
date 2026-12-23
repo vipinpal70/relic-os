@@ -46,7 +46,7 @@ export async function POST(
       assignedUserId: adLead.assignedUserId,
       status: adLead.status || "New",
       disbursedAmount: adLead.disbursedAmount || 0,
-      approvedDate: adLead.approvedDate,
+      sanctionedDate: adLead.approvedDate,
       disbursedDate: adLead.disbursedDate,
       remarks: adLead.remarks || `Moved from Ad Leads by ${user.name}`,
       createdBy: user.name,

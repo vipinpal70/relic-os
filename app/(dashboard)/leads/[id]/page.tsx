@@ -7,12 +7,12 @@ import {
   ArrowLeft, Phone, Mail, FileText, Upload,
   CheckCircle, Loader2, Edit3, CheckCircle2, AlertCircle,
   Plus, MessageSquare, Activity, FileCheck, Download,
-  Trash
+  Trash, X
 } from "lucide-react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { formatCurrency, formatDate, toYMD } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, toDateTimeLocal, toYMD } from "@/lib/utils";
 import { toast } from "sonner";
 import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
 import { useSession } from "@/components/providers/SessionProvider";
@@ -73,6 +73,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   // Only admins may change a lead's creation date (enforced by the API too)
   const canEditCreatedAt = ["super admin", "admin"].includes((user?.role || "").toLowerCase());
   const [createdAtInput, setCreatedAtInput] = useState("");
+
+  // Sanction (date + time) and disbursed (date) inputs in the edit modal.
+  // Only sent when changed, so untouched legacy values are left alone.
+  // Disbursed amount is kept as a string so the box can be empty while typing.
+  const emptyDisbursement = { sanctionedDate: "", disbursedDate: "", disbursedAmount: "" };
+  const [datesForm, setDatesForm] = useState(emptyDisbursement);
+  const [datesOriginal, setDatesOriginal] = useState(emptyDisbursement);
 
   // Custom commission rate fields in the edit modal (Admin / Super Admin only).
   // Stored as strings so an empty box means "no custom rate".
@@ -149,6 +156,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         remarks: data.remarks || "",
       });
       setCreatedAtInput(data.created_at ? toYMD(new Date(data.created_at)) : "");
+      const dates = {
+        sanctionedDate: toDateTimeLocal(data.sanctioned_date),
+        disbursedDate: data.disbursed_date || "",
+        disbursedAmount: data.disbursed_amount ? String(data.disbursed_amount) : "",
+      };
+      setDatesForm(dates);
+      setDatesOriginal(dates);
       setStatusForm({
         status: data.status,
         remarks: "",
@@ -251,6 +265,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       remarks: lead.remarks || "",
     });
     setCreatedAtInput(lead.created_at ? toYMD(new Date(lead.created_at)) : "");
+    const dates = {
+      sanctionedDate: toDateTimeLocal(lead.sanctioned_date),
+      disbursedDate: lead.disbursed_date || "",
+      disbursedAmount: lead.disbursed_amount ? String(lead.disbursed_amount) : "",
+    };
+    setDatesForm(dates);
+    setDatesOriginal(dates);
     setEditError("");
     setRateForm({ bank: "", partner: "", reason: "" });
     setRateOriginal({ bank: null, partner: null });
@@ -294,7 +315,23 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   // Sends createdAt only when an admin actually changed the date; the original
   // time of day is kept so ordering within the day stays the same.
   const buildEditPayload = () => {
-    const payload: typeof editForm & { createdAt?: string } = { ...editForm };
+    const payload: typeof editForm & {
+      createdAt?: string;
+      sanctionedDate?: string;
+      disbursedDate?: string;
+      disbursedAmount?: number;
+    } = { ...editForm };
+    // Empty box = 0 (no disbursement recorded yet)
+    if (datesForm.disbursedAmount.trim() !== datesOriginal.disbursedAmount.trim()) {
+      payload.disbursedAmount = datesForm.disbursedAmount.trim() === "" ? 0 : Number(datesForm.disbursedAmount);
+    }
+    // "" clears a date; a datetime-local value is local time, sent as ISO
+    if (datesForm.sanctionedDate !== datesOriginal.sanctionedDate) {
+      payload.sanctionedDate = datesForm.sanctionedDate ? new Date(datesForm.sanctionedDate).toISOString() : "";
+    }
+    if (datesForm.disbursedDate !== datesOriginal.disbursedDate) {
+      payload.disbursedDate = datesForm.disbursedDate;
+    }
     if (canEditCreatedAt && createdAtInput && lead?.created_at) {
       const original = new Date(lead.created_at);
       if (createdAtInput !== toYMD(original)) {
@@ -310,6 +347,15 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setEditError("");
+
+    const disbursedAmountRaw = datesForm.disbursedAmount.trim();
+    if (disbursedAmountRaw !== "") {
+      const amount = Number(disbursedAmountRaw);
+      if (!Number.isFinite(amount) || amount < 0) {
+        setEditError("Disbursed amount must be 0 or more.");
+        return;
+      }
+    }
 
     const rateChanges = changedRates();
     for (const c of rateChanges) {
@@ -374,14 +420,28 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       const res = await fetch(`/api/leads/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(statusForm),
+        // Only the status: the audit note goes to the timeline, it must not
+        // overwrite the lead's own remarks.
+        body: JSON.stringify({ status: statusForm.status }),
       });
       if (res.ok) {
+        if (statusForm.remarks.trim()) {
+          await fetch(`/api/leads/${id}/activities`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: `Status Changed to ${statusForm.status}`,
+              remarks: statusForm.remarks.trim(),
+            }),
+          }).catch(() => {});
+        }
         setIsStatusOpen(false);
+        toast.success(`Status updated to ${statusForm.status}.`);
         await fetchLead();
         await fetchActivities();
       } else {
-        alert("Failed to transition status.");
+        const data = await res.json().catch(() => ({} as any));
+        toast.error(data.error || "Failed to update status.");
       }
     } catch (err) {
       console.error(err);
@@ -667,7 +727,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       { label: "Bank", value: lead.bank || "—" },
                       { label: "Requested Amount", value: formatCurrency(lead.loan_amount) },
                       { label: "Disbursed Amount", value: lead.disbursed_amount ? formatCurrency(lead.disbursed_amount) : "—" },
-                      { label: "Approved Date", value: lead.approved_date ? formatDate(lead.approved_date) : "—" },
+                      { label: "Sanction Date", value: lead.sanctioned_date ? formatDateTime(lead.sanctioned_date) : "—" },
                       { label: "Disbursed Date", value: lead.disbursed_date ? formatDate(lead.disbursed_date) : "—" },
                     ].map(({ label, value }) => (
                       <div key={label} className="flex items-center justify-between py-2 border-b border-[#F3F4F6] last:border-0 text-sm">
@@ -846,232 +906,283 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="bg-white border border-[#E5E7EB] w-full max-w-xl rounded-2xl shadow-xl overflow-hidden"
+              className="bg-white border border-[#E5E7EB] w-full max-w-4xl rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
             >
-              <div className="px-5 py-4 border-b border-[#F3F4F6] flex justify-between items-center">
-                <h3 className="font-bold text-sm text-[#111827]">Edit Lead Specifications</h3>
-                <button onClick={() => setIsEditOpen(false)} className="text-xs text-[#9CA3AF] hover:text-[#374151] font-semibold">Cancel</button>
+              <div className="px-6 py-4 border-b border-[#F3F4F6] flex justify-between items-center shrink-0">
+                <div>
+                  <h3 className="font-bold text-base text-[#111827]">Edit Lead Details</h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">{lead.application_number} · {lead.applicant_name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditOpen(false)}
+                  className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#374151] hover:bg-[#F3F4F6]"
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
               </div>
 
-              <form onSubmit={handleEditSubmit} className="p-5 space-y-4 text-xs font-semibold">
-                {editError && (
-                  <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl">
-                    {editError}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Applicant Full Name</label>
-                    <input
-                      type="text"
-                      value={editForm.applicantName}
-                      onChange={(e) => setEditForm({ ...editForm, applicantName: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
-                      required
-                    />
-                  </div>
+              <form onSubmit={handleEditSubmit} className="flex flex-col min-h-0 flex-1">
+                <div className="overflow-y-auto px-6 py-5 space-y-6">
+                  {editError && (
+                    <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm font-medium">
+                      {editError}
+                    </div>
+                  )}
 
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Email ID</label>
-                    <input
-                      type="email"
-                      value={editForm.email}
-                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
-                      required
-                    />
-                  </div>
+                  {/* Applicant */}
+                  <section className="space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B7280]">Applicant</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <Field label="Full Name" required>
+                        <input
+                          type="text"
+                          value={editForm.applicantName}
+                          onChange={(e) => setEditForm({ ...editForm, applicantName: e.target.value })}
+                          className={INPUT_CLS}
+                          required
+                        />
+                      </Field>
+                      <Field label="Email" required>
+                        <input
+                          type="email"
+                          value={editForm.email}
+                          onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                          className={INPUT_CLS}
+                          required
+                        />
+                      </Field>
+                      <Field label="Phone" required>
+                        <input
+                          type="tel"
+                          value={editForm.phone}
+                          onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                          className={INPUT_CLS}
+                          required
+                        />
+                      </Field>
+                    </div>
+                  </section>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Phone Number</label>
-                    <input
-                      type="text"
-                      value={editForm.phone}
-                      onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
-                      required
-                    />
-                  </div>
+                  {/* Loan */}
+                  <section className="space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B7280]">Loan</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <Field label="Loan Type" required>
+                        <select
+                          value={editForm.loanType}
+                          onChange={(e) => setEditForm({ ...editForm, loanType: e.target.value })}
+                          className={`${INPUT_CLS} cursor-pointer`}
+                        >
+                          {!activeLoanTypes.some((t) => t.name === editForm.loanType) && editForm.loanType && (
+                            <option value={editForm.loanType}>{editForm.loanType}</option>
+                          )}
+                          {activeLoanTypes.map((t) => (
+                            <option key={t._id} value={t.name}>{t.name}</option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Requested Amount (INR)" required>
+                        <input
+                          type="number"
+                          min={1}
+                          value={editForm.loanAmount}
+                          onChange={(e) => setEditForm({ ...editForm, loanAmount: parseFloat(e.target.value) || 0 })}
+                          className={INPUT_CLS}
+                          required
+                        />
+                      </Field>
+                      <Field label="Bank" required>
+                        <select
+                          value={editForm.bankId}
+                          onChange={(e) => setEditForm({ ...editForm, bankId: e.target.value })}
+                          className={`${INPUT_CLS} cursor-pointer`}
+                          required
+                        >
+                          <option value="" disabled>-- Select Bank --</option>
+                          {existingBanks.map((b) => (
+                            <option key={b._id} value={b._id}>{b.label}</option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                  </section>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Loan Type</label>
-                    <select
-                      value={editForm.loanType}
-                      onChange={(e) => setEditForm({ ...editForm, loanType: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827] bg-white cursor-pointer"
-                    >
-                      {!activeLoanTypes.some((t) => t.name === editForm.loanType) && editForm.loanType && (
-                        <option value={editForm.loanType}>{editForm.loanType}</option>
+                  {/* Parties */}
+                  <section className="space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B7280]">Partner & Assignment</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <Field label="Channel Partner">
+                        <select
+                          value={editForm.channelPartnerId}
+                          onChange={(e) => setEditForm({ ...editForm, channelPartnerId: e.target.value })}
+                          className={`${INPUT_CLS} cursor-pointer`}
+                        >
+                          <option value="">-- Direct (No Partner) --</option>
+                          {existingPartners.map((p) => (
+                            <option key={p._id} value={p._id}>{p.label}</option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Corporate">
+                        <select
+                          value={editForm.corporateId}
+                          onChange={(e) => setEditForm({ ...editForm, corporateId: e.target.value })}
+                          className={`${INPUT_CLS} cursor-pointer`}
+                        >
+                          <option value="">-- None --</option>
+                          {existingCorporates.map((c) => (
+                            <option key={c._id} value={c._id}>{c.label}</option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Assigned RM">
+                        <select
+                          value={editForm.assignedUserId}
+                          onChange={(e) => setEditForm({ ...editForm, assignedUserId: e.target.value })}
+                          className={`${INPUT_CLS} cursor-pointer`}
+                        >
+                          <option value="">-- Unassigned --</option>
+                          {teamMembers.map((u) => (
+                            <option key={u._id} value={u._id}>{u.label}</option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                  </section>
+
+                  {/* Dates */}
+                  <section className="space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B7280]">Sanction & Disbursement</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <Field
+                        label="Sanction Date & Time"
+                        hint="Set automatically when the status changes to Sanctioned."
+                      >
+                        <input
+                          type="datetime-local"
+                          value={datesForm.sanctionedDate}
+                          max={toDateTimeLocal(new Date().toISOString())}
+                          onChange={(e) => setDatesForm({ ...datesForm, sanctionedDate: e.target.value })}
+                          className={INPUT_CLS}
+                        />
+                      </Field>
+                      <Field
+                        label="Disbursed Date"
+                        hint="Set to today when the status changes to Disbursed. Picks the commission rule."
+                      >
+                        <input
+                          type="date"
+                          value={datesForm.disbursedDate}
+                          min={datesForm.sanctionedDate ? datesForm.sanctionedDate.slice(0, 10) : undefined}
+                          max={toYMD(new Date())}
+                          onChange={(e) => setDatesForm({ ...datesForm, disbursedDate: e.target.value })}
+                          className={INPUT_CLS}
+                        />
+                      </Field>
+                      <Field
+                        label="Disbursed Amount (INR)"
+                        hint={
+                          Number(datesForm.disbursedAmount) > Number(editForm.loanAmount)
+                            ? "More than the requested amount. Check before saving."
+                            : "Commission is calculated on this amount (or on the requested amount if 0)."
+                        }
+                      >
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          inputMode="decimal"
+                          value={datesForm.disbursedAmount}
+                          onChange={(e) => setDatesForm({ ...datesForm, disbursedAmount: e.target.value })}
+                          placeholder={lead.status === "Disbursed" ? String(lead.loan_amount) : "Not disbursed yet"}
+                          className={INPUT_CLS}
+                        />
+                      </Field>
+                      {canEditCreatedAt && (
+                        <Field label="Created On" hint="Admin only. Used for sorting and reports.">
+                          <input
+                            type="date"
+                            value={createdAtInput}
+                            max={toYMD(new Date())}
+                            onChange={(e) => setCreatedAtInput(e.target.value)}
+                            className={INPUT_CLS}
+                          />
+                        </Field>
                       )}
-                      {activeLoanTypes.map((t) => (
-                        <option key={t._id} value={t.name}>{t.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Requested Loan Amount (INR)</label>
-                    <input
-                      type="number"
-                      value={editForm.loanAmount}
-                      onChange={(e) => setEditForm({ ...editForm, loanAmount: parseFloat(e.target.value) || 0 })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
-                      required
-                    />
-                  </div>
-
-                  {/* Bank Name Selector */}
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Bank Name</label>
-                    <select
-                      value={editForm.bankId}
-                      onChange={(e) => setEditForm({ ...editForm, bankId: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white cursor-pointer"
-                      required
-                    >
-                      <option value="" disabled>-- Select Bank --</option>
-                      {existingBanks.map((b) => (
-                        <option key={b._id} value={b._id}>
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Channel Partner Selector */}
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Channel Partner</label>
-                    <select
-                      value={editForm.channelPartnerId}
-                      onChange={(e) => setEditForm({ ...editForm, channelPartnerId: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white cursor-pointer"
-                    >
-                      <option value="">-- Direct (No Partner) --</option>
-                      {existingPartners.map((p) => (
-                        <option key={p._id} value={p._id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Corporate Selector */}
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Corporate</label>
-                    <select
-                      value={editForm.corporateId}
-                      onChange={(e) => setEditForm({ ...editForm, corporateId: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white cursor-pointer"
-                    >
-                      <option value="">-- None --</option>
-                      {existingCorporates.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    </div>
+                  </section>
 
                   {/* Custom commission rate (Admin / Super Admin only) */}
-                  {canOverrideCommission && rateOriginal.bank && (
-                    <div className="space-y-1.5">
-                      <label className="text-[#374151]">Custom Bank Commission (%)</label>
-                      <input
-                        type="number" min={0} max={100} step="0.01" inputMode="decimal"
-                        value={rateForm.bank}
-                        disabled={rateOriginal.bank.locked}
-                        onChange={(e) => setRateForm({ ...rateForm, bank: e.target.value })}
-                        placeholder="Leave empty to use bank's rate table"
-                        className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white disabled:bg-[#F3F4F6] disabled:cursor-not-allowed"
-                      />
-                      {rateOriginal.bank.locked && (
-                        <p className="text-[10px] font-normal text-[#6B7280]">{rateOriginal.bank.lockedReason}</p>
-                      )}
-                    </div>
-                  )}
-                  {canOverrideCommission && rateOriginal.partner && editForm.channelPartnerId && (
-                    <div className="space-y-1.5">
-                      <label className="text-[#374151]">Custom Partner Commission (%)</label>
-                      <input
-                        type="number" min={0} max={100} step="0.01" inputMode="decimal"
-                        value={rateForm.partner}
-                        disabled={rateOriginal.partner.locked}
-                        onChange={(e) => setRateForm({ ...rateForm, partner: e.target.value })}
-                        placeholder="Leave empty to use partner's rate table"
-                        className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white disabled:bg-[#F3F4F6] disabled:cursor-not-allowed"
-                      />
-                      {rateOriginal.partner.locked && (
-                        <p className="text-[10px] font-normal text-[#6B7280]">{rateOriginal.partner.lockedReason}</p>
-                      )}
-                    </div>
-                  )}
-                  {changedRates().length > 0 && (
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <label className="text-[#374151]">Reason for custom rate change</label>
-                      <input
-                        type="text" maxLength={500}
-                        value={rateForm.reason}
-                        onChange={(e) => setRateForm({ ...rateForm, reason: e.target.value })}
-                        placeholder="Required"
-                        className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white"
-                      />
-                    </div>
+                  {canOverrideCommission && (rateOriginal.bank || (rateOriginal.partner && editForm.channelPartnerId)) && (
+                    <section className="space-y-3">
+                      <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B7280]">Custom Commission</h4>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {rateOriginal.bank && (
+                          <Field label="Bank Commission (%)" hint={rateOriginal.bank.locked ? rateOriginal.bank.lockedReason || undefined : undefined}>
+                            <input
+                              type="number" min={0} max={100} step="0.01" inputMode="decimal"
+                              value={rateForm.bank}
+                              disabled={rateOriginal.bank.locked}
+                              onChange={(e) => setRateForm({ ...rateForm, bank: e.target.value })}
+                              placeholder="Empty = bank's rate table"
+                              className={INPUT_CLS}
+                            />
+                          </Field>
+                        )}
+                        {rateOriginal.partner && editForm.channelPartnerId && (
+                          <Field label="Partner Commission (%)" hint={rateOriginal.partner.locked ? rateOriginal.partner.lockedReason || undefined : undefined}>
+                            <input
+                              type="number" min={0} max={100} step="0.01" inputMode="decimal"
+                              value={rateForm.partner}
+                              disabled={rateOriginal.partner.locked}
+                              onChange={(e) => setRateForm({ ...rateForm, partner: e.target.value })}
+                              placeholder="Empty = partner's rate table"
+                              className={INPUT_CLS}
+                            />
+                          </Field>
+                        )}
+                        {changedRates().length > 0 && (
+                          <Field label="Reason for change" required>
+                            <input
+                              type="text" maxLength={500}
+                              value={rateForm.reason}
+                              onChange={(e) => setRateForm({ ...rateForm, reason: e.target.value })}
+                              placeholder="Required"
+                              className={INPUT_CLS}
+                            />
+                          </Field>
+                        )}
+                      </div>
+                    </section>
                   )}
 
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Assigned RM</label>
-                    <select
-                      value={editForm.assignedUserId}
-                      onChange={(e) => setEditForm({ ...editForm, assignedUserId: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-semibold text-sm text-[#111827] bg-white cursor-pointer"
-                    >
-                      <option value="">-- Unassigned --</option>
-                      {teamMembers.map((u) => (
-                        <option key={u._id} value={u._id}>
-                          {u.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {canEditCreatedAt && (
-                  <div className="space-y-1.5">
-                    <label className="text-[#374151]">Created On</label>
-                    <input
-                      type="date"
-                      value={createdAtInput}
-                      max={toYMD(new Date())}
-                      onChange={(e) => setCreatedAtInput(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
+                  {/* Remarks */}
+                  <section className="space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B7280]">Remarks</h4>
+                    <textarea
+                      value={editForm.remarks}
+                      onChange={(e) => setEditForm({ ...editForm, remarks: e.target.value })}
+                      className={`${INPUT_CLS} min-h-[90px]`}
                     />
-                    <p className="text-[0.625rem] font-medium text-[#9CA3AF]">Admin only. Changes the lead&apos;s creation date used for sorting and reports.</p>
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <label className="text-[#374151]">General Remarks</label>
-                  <textarea
-                    value={editForm.remarks}
-                    onChange={(e) => setEditForm({ ...editForm, remarks: e.target.value })}
-                    className="w-full min-h-[60px] px-3 py-2 border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-blue-500 font-medium text-sm text-[#111827]"
-                  />
+                  </section>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-[#F3F4F6]">
+                <div className="px-6 py-4 flex justify-end gap-2 border-t border-[#F3F4F6] bg-[#F9FAFB] shrink-0">
                   <button
                     type="button"
                     onClick={() => setIsEditOpen(false)}
-                    className="px-4 py-2 border border-[#CBD5E1] text-[#374151] rounded-xl hover:bg-gray-50 font-bold active:scale-95"
+                    className="px-4 py-2.5 border border-[#CBD5E1] text-sm text-[#374151] bg-white rounded-xl hover:bg-gray-50 font-semibold active:scale-95"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-4 py-2 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm active:scale-95"
+                    className="px-5 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-sm text-white rounded-xl font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-60"
                   >
-                    {saving && <Loader2 size={12} className="animate-spin" />}
+                    {saving && <Loader2 size={14} className="animate-spin" />}
                     Save changes
                   </button>
                 </div>
@@ -1346,5 +1457,31 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
       </motion.div>
     </AppLayout>
+  );
+}
+
+const INPUT_CLS =
+  "w-full px-3.5 py-2.5 border border-[#D1D5DB] rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium text-sm text-[#111827] disabled:bg-[#F3F4F6] disabled:cursor-not-allowed";
+
+function Field({
+  label,
+  hint,
+  required,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-xs font-semibold text-[#374151]">
+        {label}
+        {required && <span className="text-red-500"> *</span>}
+      </span>
+      {children}
+      {hint && <span className="block text-[0.6875rem] font-normal text-[#9CA3AF]">{hint}</span>}
+    </label>
   );
 }

@@ -7,7 +7,7 @@ import logo from "@/public/rws.png"
 import Image from "next/image";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
-export function LoginForm() {
+export function LoginForm({ redirectTo = "", expired = false }: { redirectTo?: string; expired?: boolean }) {
   const [state, formAction, isPending] = useActionState(login, null);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -79,6 +79,12 @@ export function LoginForm() {
 
           {/* Form */}
           <form action={formAction} className="space-y-5">
+            <input type="hidden" name="redirect" value={redirectTo} />
+            {expired && !state?.error && (
+              <div className="p-4 bg-amber-50 border border-amber-200/60 rounded-xl text-xs text-amber-700 font-medium leading-relaxed">
+                Your session expired after a period of inactivity. Please sign in again.
+              </div>
+            )}
             {state?.error && (
               <div className="p-4 bg-red-50 border border-red-200/60 rounded-xl text-xs text-red-600 font-medium leading-relaxed animate-in fade-in slide-in-from-top-2 duration-200">
                 {state.error}

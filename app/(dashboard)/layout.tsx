@@ -2,6 +2,7 @@ import { getSessionUser, getRoleDomainRedirectUrl } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { SessionProvider } from "@/components/providers/SessionProvider";
+import { SessionGuard } from "@/components/providers/SessionGuard";
 import { runBackgroundSyncIfNeeded } from "@/lib/sync-scheduler";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +12,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (!auth) {
     const cookieStore = await cookies();
+    const path = (await headers()).get("x-pathname") || "/dashboard";
+    const safePath = path.startsWith("/") && !path.startsWith("//") ? path : "/dashboard";
     if (cookieStore.has("refreshToken")) {
-      redirect("/api/auth/refresh");
+      redirect(`/api/auth/refresh?redirect_to=${encodeURIComponent(safePath)}`);
     }
-    redirect("/login");
+    redirect(safePath === "/dashboard" ? "/login" : `/login?redirect=${encodeURIComponent(safePath)}`);
   }
 
   // Domain guard: Ensure user is on the correct subdomain for their role
@@ -32,6 +35,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <SessionProvider value={auth}>
+      <SessionGuard />
       {children}
     </SessionProvider>
   );

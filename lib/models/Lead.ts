@@ -25,7 +25,11 @@ export interface ILead extends Document {
   assignedUserId?: mongoose.Types.ObjectId;
   status: "Underwriting" | "Sanctioned" | "Reject" | "PDD" | "Not Interested" | "Disbursed" | "Not Contactable" | "New" | "Assigned" | "Not Connected" | "Document Pending" | "Processing" | "Approved" | "Rejected" | "Pending" | "Not Intrested";
   disbursedAmount: number;
+  /** @deprecated legacy "Approved" date (YYYY-MM-DD). Read as a fallback for sanctionedDate. */
   approvedDate?: string;
+  /** ISO date-time the lead was sanctioned (set automatically on status → Sanctioned, editable). */
+  sanctionedDate?: string;
+  /** YYYY-MM-DD (date only; compared as strings by commission / invoice / dashboard code). */
   disbursedDate?: string;
   
   // Commission summary for quick access/indexing
@@ -84,6 +88,7 @@ const LeadSchema = new Schema<ILead>(
     },
     disbursedAmount: { type: Number, default: 0 },
     approvedDate: { type: String },
+    sanctionedDate: { type: String },
     disbursedDate: { type: String },
 
     bankExpectedCommission: { type: Number, default: 0 },
@@ -115,6 +120,7 @@ LeadSchema.index({ corporateId: 1 });
 LeadSchema.index({ assignedUserId: 1 });
 LeadSchema.index({ isDeleted: 1 });
 LeadSchema.index({ createdAt: -1 });
+LeadSchema.index({ disbursedDate: -1 });
 
 // Compound Indexes for fast dashboard filtering
 LeadSchema.index({ bankId: 1, status: 1, isDeleted: 1 });

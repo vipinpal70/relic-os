@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LeadValidationSchema = z.object({
+const LeadBaseSchema = z.object({
   applicationNumber: z
     .string()
     .optional()
@@ -43,7 +43,29 @@ export const LeadValidationSchema = z.object({
   status: z.enum([
     "Underwriting", "Sanctioned", "Reject", "PDD", "Not Interested", "Disbursed", "Not Contactable",
     "Not Intrested", "Rejected", "New", "Assigned", "Not Connected", "Document Pending", "Processing", "Approved", "Pending",
-  ]).default("Underwriting"),
-  disbursedAmount: z.coerce.number().min(0).default(0),
+  ]),
+  disbursedAmount: z.coerce.number().min(0),
   remarks: z.string().optional().or(z.literal("")),
+  // YYYY-MM-DD (date only; compared as strings by commission / invoice code)
+  disbursedDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Disbursed date must be YYYY-MM-DD")
+    .optional()
+    .or(z.literal("")),
+  // Full ISO date-time
+  sanctionedDate: z
+    .string()
+    .refine((v) => !isNaN(new Date(v).getTime()), "Invalid sanction date")
+    .optional()
+    .or(z.literal("")),
 });
+
+export const LeadValidationSchema = LeadBaseSchema.extend({
+  status: LeadBaseSchema.shape.status.default("Underwriting"),
+  disbursedAmount: LeadBaseSchema.shape.disbursedAmount.default(0),
+});
+
+// Updates must never carry defaults: zod v4 applies .default() even inside
+// .partial(), which would silently reset status / disbursedAmount on every
+// PATCH that omits them.
+export const LeadUpdateValidationSchema = LeadBaseSchema.partial();

@@ -2,12 +2,11 @@
 import React, { useState } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useChannelPartners } from "@/lib/hooks/useChannelPartners";
-import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, todayYMD } from "@/lib/utils";
 import {
   Plus, Search, Download, ArrowUpDown, ChevronLeft, ChevronRight,
   Loader2, TrendingUp, DollarSign,
-  AlertCircle, Trash2, X, Users
+  AlertCircle, X, Users
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -31,9 +30,6 @@ export default function ChannelPartnersPage() {
     sortOrder,
   } as any) as any;
 
-  // Active Loan Types for commission rows
-  const { loanTypes } = useLoanTypes("Active");
-
   // Form Drawer state
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -52,27 +48,6 @@ export default function ChannelPartnersPage() {
     notes: "",
   });
 
-  // Multiple Row Commission table in Add Form
-  const [commissionRows, setCommissionRows] = useState<Array<{
-    loanType: string;
-    commissionValue: number;
-    commissionType: "Fixed" | "Percentage";
-    effectiveFrom: string;
-    effectiveTo: string;
-    minAmount: number;
-    maxAmount: number;
-  }>>([
-    {
-      loanType: "",
-      commissionValue: 1.0,
-      commissionType: "Percentage",
-      effectiveFrom: new Date().toISOString().split("T")[0],
-      effectiveTo: "",
-      minAmount: 0,
-      maxAmount: 999999999,
-    }
-  ]);
-
   const handleSort = (field: string) => {
     if (sortField === field) {
       setSortOrder(sortOrder === "asc" ? "desc" : "asc");
@@ -80,31 +55,6 @@ export default function ChannelPartnersPage() {
       setSortField(field);
       setSortOrder("desc");
     }
-  };
-
-  const handleAddCommissionRow = () => {
-    setCommissionRows([
-      ...commissionRows,
-      {
-        loanType: "",
-        commissionValue: 1.0,
-        commissionType: "Percentage",
-        effectiveFrom: new Date().toISOString().split("T")[0],
-        effectiveTo: "",
-        minAmount: 0,
-        maxAmount: 999999999,
-      }
-    ]);
-  };
-
-  const handleRemoveCommissionRow = (index: number) => {
-    setCommissionRows(commissionRows.filter((_, i) => i !== index));
-  };
-
-  const handleCommissionRowChange = (index: number, field: string, value: any) => {
-    const updated = [...commissionRows];
-    updated[index] = { ...updated[index], [field]: value };
-    setCommissionRows(updated);
   };
 
   // Form Validation
@@ -134,27 +84,6 @@ export default function ChannelPartnersPage() {
       errors.pan = "Invalid PAN format (e.g. ABCDE1234F)";
     }
 
-    // Validate commission rows
-    const loanTypesSeen = new Set<string>();
-    commissionRows.forEach((row, i) => {
-      if (!row.loanType) {
-        errors[`row_${i}_loanType`] = "Required";
-      } else {
-        if (loanTypesSeen.has(row.loanType.toLowerCase())) {
-          errors[`row_${i}_loanType`] = "Duplicate product";
-        }
-        loanTypesSeen.add(row.loanType.toLowerCase());
-      }
-
-      if (row.commissionValue === undefined || row.commissionValue < 0) {
-        errors[`row_${i}_val`] = "Min 0";
-      }
-
-      if (!row.effectiveFrom) {
-        errors[`row_${i}_date`] = "Required";
-      }
-    });
-
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -166,10 +95,8 @@ export default function ChannelPartnersPage() {
     try {
       const data = {
         ...basicDetails,
-        commissionTable: commissionRows.map(row => ({
-          ...row,
-          effectiveTo: row.effectiveTo || undefined
-        }))
+        // Commission rates are set later from the Commission Table tab
+        commissionTable: [],
       };
 
       await createPartner(data);
@@ -189,17 +116,6 @@ export default function ChannelPartnersPage() {
         status: "Active",
         notes: "",
       });
-      setCommissionRows([
-        {
-          loanType: "",
-          commissionValue: 1.0,
-          commissionType: "Percentage",
-          effectiveFrom: new Date().toISOString().split("T")[0],
-          effectiveTo: "",
-          minAmount: 0,
-          maxAmount: 999999999,
-        }
-      ]);
     } catch (err: any) {
       setFormErrors({ form: err.message || "Failed to create partner" });
     }
@@ -227,7 +143,7 @@ export default function ChannelPartnersPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `channel_partners_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `channel_partners_${todayYMD()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -489,29 +405,28 @@ export default function ChannelPartnersPage() {
         {/* Add Channel Partner Drawer */}
         <AnimatePresence>
           {isDrawerOpen && (
-            <div className="fixed inset-0 z-50 flex justify-end">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
               {/* Backing Cover */}
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setIsDrawerOpen(false)}
-                className="absolute inset-0 bg-black/30 backdrop-blur-xs"
+                className="absolute inset-0 bg-black/40 backdrop-blur-xs"
               />
 
               {/* Slider Body */}
               <motion.div
-                initial={{ x: "100%" }}
-                animate={{ x: 0 }}
-                exit={{ x: "100%" }}
-                transition={{ type: "spring", damping: 25, stiffness: 220 }}
-                className="bg-white w-full max-w-2xl h-full shadow-2xl relative flex flex-col z-10 border-l border-[#E5E7EB]"
+                initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                className="bg-white w-full max-w-3xl max-h-[90vh] rounded-2xl shadow-xl relative flex flex-col z-10 border border-[#E5E7EB] overflow-hidden"
               >
                 {/* Header */}
                 <div className="px-6 py-5 border-b border-[#E5E7EB] flex items-center justify-between">
                   <div>
                     <h3 className="text-lg font-bold text-[#111827]">Add New Channel Partner</h3>
-                    <p className="text-xs text-[#6B7280]">Establish a profile and define default commission structures.</p>
+                    <p className="text-xs text-[#6B7280]">Add the partner details. Commission rates can be set later from the Commission Table tab.</p>
                   </div>
                   <button
                     onClick={() => setIsDrawerOpen(false)}
@@ -522,7 +437,7 @@ export default function ChannelPartnersPage() {
                 </div>
 
                 {/* Form */}
-                <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+                <form onSubmit={handleFormSubmit} className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6">
                   {formErrors.form && (
                     <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl flex items-center gap-2">
                       <AlertCircle size={16} />
@@ -676,133 +591,6 @@ export default function ChannelPartnersPage() {
                         onChange={(e) => setBasicDetails({ ...basicDetails, notes: e.target.value })}
                         className="w-full px-3.5 py-2 border border-[#E5E7EB] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                       />
-                    </div>
-                  </div>
-
-                  {/* Multiple Loan Commission Table Row additions */}
-                  <div className="space-y-4 pt-4 border-t border-[#E5E7EB]">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-bold text-[#111827] uppercase tracking-wide">Loan Commission Rates</h4>
-                      <button
-                        type="button"
-                        onClick={handleAddCommissionRow}
-                        className="flex items-center gap-1 text-[#2563EB] hover:text-[#1D4ED8] text-xs font-bold transition-all"
-                      >
-                        <Plus size={14} />
-                        <span>Add Row</span>
-                      </button>
-                    </div>
-
-                    <div className="space-y-3">
-                      {commissionRows.map((row, idx) => (
-                        <div key={idx} className="card p-4 bg-gray-50/70 border border-[#ECEEF2] relative">
-                          {commissionRows.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveCommissionRow(idx)}
-                              className="absolute top-2 right-2 text-gray-400 hover:text-red-500 transition-colors"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          )}
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                              <label className="block text-xs font-bold text-[#6B7280] mb-1">Loan Type *</label>
-                              <select
-                                required
-                                value={row.loanType}
-                                onChange={(e) => handleCommissionRowChange(idx, "loanType", e.target.value)}
-                                className={`w-full px-3 py-2.5 border rounded-lg text-xs bg-white focus:outline-none ${
-                                  formErrors[`row_${idx}_loanType`] ? "border-red-500" : "border-[#E5E7EB]"
-                                }`}
-                              >
-                                <option value="">Select product...</option>
-                                {loanTypes.map((lt) => (
-                                  <option key={lt._id} value={lt.name}>
-                                    {lt.name}
-                                  </option>
-                                ))}
-                              </select>
-                              {formErrors[`row_${idx}_loanType`] && (
-                                <p className="text-[0.625rem] text-red-500 font-medium">{formErrors[`row_${idx}_loanType`]}</p>
-                              )}
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold text-[#6B7280] mb-1">Commission Type</label>
-                              <select
-                                value={row.commissionType}
-                                onChange={(e) => handleCommissionRowChange(idx, "commissionType", e.target.value)}
-                                className="w-full px-3 py-2.5 border border-[#E5E7EB] rounded-lg text-xs bg-white focus:outline-none"
-                              >
-                                <option value="Percentage">Percentage (%)</option>
-                                <option value="Fixed">Fixed Amount (₹)</option>
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold text-[#6B7280] mb-1">Commission Value *</label>
-                              <input
-                                type="number"
-                                required
-                                step="any"
-                                value={row.commissionValue}
-                                onChange={(e) => handleCommissionRowChange(idx, "commissionValue", parseFloat(e.target.value))}
-                                className={`w-full px-3 py-2 border rounded-lg text-xs focus:outline-none ${
-                                  formErrors[`row_${idx}_val`] ? "border-red-500" : "border-[#E5E7EB]"
-                                }`}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-2.5">
-                            <div className="col-span-2">
-                              <div className="grid grid-cols-2 gap-2">
-                                <div>
-                                  <label className="block text-xs font-bold text-[#6B7280] mb-1">Effective From *</label>
-                                  <input
-                                    type="date"
-                                    required
-                                    value={row.effectiveFrom}
-                                    onChange={(e) => handleCommissionRowChange(idx, "effectiveFrom", e.target.value)}
-                                    className="w-full px-2 py-0.5 border border-[#E5E7EB] rounded-lg text-sm font-mono focus:outline-none"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-xs font-bold text-[#6B7280] mb-1">Effective To</label>
-                                  <input
-                                    type="date"
-                                    value={row.effectiveTo}
-                                    onChange={(e) => handleCommissionRowChange(idx, "effectiveTo", e.target.value)}
-                                    className="w-full px-2 py-0.5 border border-[#E5E7EB] rounded-lg text-sm font-mono focus:outline-none"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold text-[#6B7280] mb-1">Min Amount</label>
-                              <input
-                                type="number"
-                                value={row.minAmount}
-                                onChange={(e) => handleCommissionRowChange(idx, "minAmount", parseFloat(e.target.value))}
-                                className="w-full px-3 py-2 border border-[#E5E7EB] rounded-lg text-sm focus:outline-none"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-sm font-bold text-[#6B7280] mb-1">Max Amount</label>
-                              <input
-                                type="number"
-                                value={row.maxAmount}
-                                onChange={(e) => handleCommissionRowChange(idx, "maxAmount", parseFloat(e.target.value))}
-                                className="w-full px-3 py-2 border border-[#E5E7EB] rounded-lg text-sm focus:outline-none"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
                     </div>
                   </div>
 

@@ -5,7 +5,12 @@ import { LoginForm } from "@/components/auth/LoginForm";
 
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ redirect?: string; expired?: string }>;
+}) {
+  const params = await searchParams;
   const auth = await getSessionUser();
 
   if (auth) {
@@ -15,5 +20,5 @@ export default async function LoginPage() {
     redirect(redirectUrl);
   }
 
-  return <LoginForm />;
+  return <LoginForm redirectTo={params.redirect || ""} expired={params.expired === "1"} />;
 }

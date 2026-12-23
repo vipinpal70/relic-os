@@ -53,6 +53,21 @@ export function useLoanTypes(status?: string) {
       return res.json();
     },
     onSuccess: () => {
+      // A rename also changes leads and commission tables: refresh everything
+      queryClient.invalidateQueries();
+    },
+  });
+
+  const deleteLoanTypeMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/loan-types/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to delete loan type");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["loanTypes"] });
     },
   });
@@ -65,5 +80,7 @@ export function useLoanTypes(status?: string) {
     isCreating: createLoanTypeMutation.isPending,
     updateLoanType: updateLoanTypeMutation.mutateAsync,
     isUpdating: updateLoanTypeMutation.isPending,
+    deleteLoanType: deleteLoanTypeMutation.mutateAsync,
+    isDeleting: deleteLoanTypeMutation.isPending,
   };
 }

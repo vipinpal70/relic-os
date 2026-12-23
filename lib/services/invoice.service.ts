@@ -8,9 +8,10 @@ import Invoice, { IInvoice, IInvoiceEntitySnapshot, IInvoiceLineItem } from "@/l
 import { getNextSequence } from "@/lib/models/Counter";
 import { CommissionService, commissionStatus } from "@/lib/services/commission.service";
 import { GenerateInvoiceInput, UpdateInvoiceStatusInput } from "@/lib/validations/invoice.validation";
+import { todayYMD } from "@/lib/utils";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const todayStr = () => new Date().toISOString().split("T")[0];
+const todayStr = () => todayYMD();
 
 export class InvoiceError extends Error {
   statusCode: number;

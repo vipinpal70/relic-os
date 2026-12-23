@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { Eye, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
@@ -21,7 +22,8 @@ interface Lead {
 
 interface LeadTableProps {
   leads: Lead[];
-  onStatusChange: (leadId: string, status: string) => void;
+  /** Called with the lead as saved by the server (status plus any dates it set). */
+  onLeadUpdated: (lead: Lead & Record<string, any>) => void;
 }
 
 const PAGE_SIZE = 10;
@@ -48,13 +50,16 @@ export const LEAD_STATUS_OPTIONS = [
 
 interface StatusSelectProps {
   leadId: string;
-  initialStatus: string;
-  onStatusChange: (leadId: string, status: string) => void;
+  currentStatus: string;
+  onLeadUpdated: LeadTableProps["onLeadUpdated"];
 }
 
-function StatusSelect({ leadId, initialStatus, onStatusChange }: StatusSelectProps) {
-  const [status, setStatus] = useState(initialStatus);
-  const [updating, setUpdating] = useState(false);
+function StatusSelect({ leadId, currentStatus, onLeadUpdated }: StatusSelectProps) {
+  // Value being saved right now; otherwise show the parent's data, so the
+  // select never keeps a stale copy of the status.
+  const [pending, setPending] = useState<string | null>(null);
+  const status = pending ?? currentStatus;
+  const updating = pending !== null;
 
   const getStatusColor = (s: string) => {
     switch (s) {
@@ -80,7 +85,9 @@ function StatusSelect({ leadId, initialStatus, onStatusChange }: StatusSelectPro
 
   const handleStatusChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newStatus = e.target.value;
-    setUpdating(true);
+    if (newStatus === status) return;
+    // Show the new value immediately; it falls back to the saved one on failure
+    setPending(newStatus);
     try {
       const res = await fetch(`/api/leads/${leadId}`, {
         method: "PATCH",
@@ -88,17 +95,18 @@ function StatusSelect({ leadId, initialStatus, onStatusChange }: StatusSelectPro
         body: JSON.stringify({ status: newStatus }),
       });
       if (res.ok) {
-        setStatus(newStatus);
-        onStatusChange(leadId, newStatus);
+        const saved = await res.json();
+        onLeadUpdated(saved);
+        toast.success(`Status updated to ${saved.status || newStatus}`);
       } else {
-        const errData = await res.json();
-        alert(errData.error || "Failed to update status.");
+        const errData = await res.json().catch(() => ({} as any));
+        toast.error(errData.error || "Failed to update status.");
       }
     } catch (err) {
       console.error(err);
-      alert("Error occurred during status update.");
+      toast.error("Could not update status. Check your connection and try again.");
     } finally {
-      setUpdating(false);
+      setPending(null);
     }
   };
 
@@ -132,7 +140,7 @@ function StatusSelect({ leadId, initialStatus, onStatusChange }: StatusSelectPro
   );
 }
 
-export function LeadTable({ leads, onStatusChange }: LeadTableProps) {
+export function LeadTable({ leads, onLeadUpdated }: LeadTableProps) {
   const [page, setPage] = useState(1);
   const totalPages = Math.max(1, Math.ceil(leads.length / PAGE_SIZE));
   // Clamp in case the list shrank (e.g. a status change removed a filtered row)
@@ -146,7 +154,6 @@ export function LeadTable({ leads, onStatusChange }: LeadTableProps) {
         <table className="w-full data-table">
           <thead>
             <tr>
-              <th className="w-8"><input type="checkbox" className="rounded" /></th>
               <th className="text-left">Applicant</th>
               <th className="text-left">App No.</th>
               <th className="text-left">Loan Type</th>
@@ -168,7 +175,6 @@ export function LeadTable({ leads, onStatusChange }: LeadTableProps) {
                 transition={{ delay: i * 0.03 }}
                 className="cursor-pointer"
               >
-                <td><input type="checkbox" className="rounded" /></td>
                 <td>
                   <div>
                     <p className="font-medium text-[#111827]">{lead.applicant_name}</p>
@@ -181,7 +187,7 @@ export function LeadTable({ leads, onStatusChange }: LeadTableProps) {
                 <td className="text-[#374151]">{lead.corporate || "—"}</td>
                 <td className="text-right font-semibold text-[#111827]">{formatCurrency(lead.loan_amount)}</td>
                 <td>
-                  <StatusSelect leadId={lead.id} initialStatus={lead.status} onStatusChange={onStatusChange} />
+                  <StatusSelect leadId={lead.id} currentStatus={lead.status} onLeadUpdated={onLeadUpdated} />
                 </td>
                 <td className="text-[#374151]">{lead.assigned_user || "—"}</td>
                 <td className="text-[#9CA3AF] text-xs">

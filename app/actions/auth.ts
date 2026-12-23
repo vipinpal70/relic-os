@@ -17,28 +17,10 @@ import {
   getRoleDomainRedirectUrl,
 } from "@/lib/auth";
 
-// Automatically seed mock users if DB is empty so that the application works out of the box
-async function seedUsersIfNeeded() {
-  await dbConnect();
-  const count = await User.countDocuments();
-  if (count === 0) {
-    const hashedPassword = await bcrypt.hash("password123", 10);
-    const mockUsers = [
-      { name: "Vikash Sharma", email: "vikash@relicos.com", phone: "9111111111", role: "Admin", status: "Active", tag: "Super Admin", password: hashedPassword },
-      { name: "Priya Nair", email: "priya@relicos.com", phone: "9222222222", role: "Team", status: "Active", tag: "Senior RM", assigned_partner: "", password: hashedPassword },
-      { name: "Amit Singh", email: "amit@relicos.com", phone: "9333333333", role: "Team", status: "Active", tag: "RM", assigned_partner: "", password: hashedPassword },
-      { name: "Rahul Verma", email: "rahul@relicos.com", phone: "9444444444", role: "Team", status: "Active", tag: "RM", assigned_partner: "", password: hashedPassword },
-    ];
-    await User.insertMany(mockUsers);
-    console.log("Mock users seeded successfully.");
-  }
-}
-
 export async function login(prevState: any, formData: FormData) {
   let redirectTarget = "/dashboard";
   try {
     await dbConnect();
-    await seedUsersIfNeeded();
 
     const email = formData.get("email")?.toString().trim().toLowerCase();
     const password = formData.get("password")?.toString();
@@ -76,6 +58,7 @@ export async function login(prevState: any, formData: FormData) {
       userAgent,
       ipAddress,
       expiresAt,
+      lastActivityAt: new Date(),
     });
     await session.save();
 
@@ -101,8 +84,12 @@ export async function login(prevState: any, formData: FormData) {
     // Set HTTP-only cookies
     await setAuthCookies(accessToken, refreshToken);
 
-    // Calculate domain-based redirect target
-    redirectTarget = getRoleDomainRedirectUrl(user.role, host) || "/dashboard";
+    // Calculate domain-based redirect target; otherwise go back to the page
+    // the user was sent away from (only same-site relative paths)
+    const requested = formData.get("redirect")?.toString() || "";
+    const safeRequested =
+      requested.startsWith("/") && !requested.startsWith("//") && !requested.startsWith("/login") ? requested : "";
+    redirectTarget = getRoleDomainRedirectUrl(user.role, host) || safeRequested || "/dashboard";
 
   } catch (error: any) {
     console.error("Login action error:", error);
@@ -116,7 +103,6 @@ export async function login(prevState: any, formData: FormData) {
 export async function register(prevState: any, formData: FormData) {
   try {
     await dbConnect();
-    await seedUsersIfNeeded();
 
     const name = formData.get("name")?.toString().trim();
     const email = formData.get("email")?.toString().trim().toLowerCase();
@@ -155,7 +141,7 @@ export async function register(prevState: any, formData: FormData) {
   redirect("/login");
 }
 
-export async function logout() {
+export async function logout(reason?: "idle") {
   try {
     await dbConnect();
     const cookieStore = await cookies();
@@ -172,6 +158,6 @@ export async function logout() {
     console.error("Logout error:", error);
   } finally {
     await clearAuthCookies();
-    redirect("/login");
+    redirect(reason === "idle" ? "/login?expired=1" : "/login");
   }
 }

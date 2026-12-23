@@ -13,7 +13,7 @@ export interface ILeadCommission extends Document {
 
 const LeadCommissionSchema = new Schema<ILeadCommission>({
   leadId: { type: Schema.Types.ObjectId, ref: "Lead", required: true, unique: true },
-  payoutRate: { type: Number, default: 1.5 },
+  payoutRate: { type: Number, default: 0 },
   payoutAmount: { type: Number, default: 0 },
   commissionType: { type: String, enum: ["Bank", "Partner"], default: "Bank" },
   status: { type: String, enum: ["Unpaid", "Paid", "Processing"], default: "Unpaid" },

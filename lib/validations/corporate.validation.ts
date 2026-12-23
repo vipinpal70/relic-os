@@ -27,18 +27,23 @@ const CorporateBaseSchema = z.object({
   address: z.string().optional().or(z.literal("")),
   state: z.string().min(1, "State is required").optional().or(z.literal("")),
   city: z.string().min(1, "City is required").optional().or(z.literal("")),
-  status: z.enum(["Active", "Inactive"]).default("Active"),
+  status: z.enum(["Active", "Inactive"]),
   notes: z.string().optional().or(z.literal("")),
-  commissionTable: z.array(CommissionRuleValidationSchema).default([]),
+  commissionTable: z.array(CommissionRuleValidationSchema),
 });
 
-export const CorporateValidationSchema = CorporateBaseSchema.refine(
+export const CorporateValidationSchema = CorporateBaseSchema.extend({
+  status: CorporateBaseSchema.shape.status.default("Active"),
+  commissionTable: CorporateBaseSchema.shape.commissionTable.default([]),
+}).refine(
   data => noDuplicateLoanTypes.check(data.commissionTable),
   { message: noDuplicateLoanTypes.message, path: noDuplicateLoanTypes.path }
 );
 
 // Zod v4 forbids .partial() on schemas with object-level refinements,
 // so the update schema is built from the base object before refining.
+// No defaults here: zod v4 applies .default() inside .partial(), which would
+// wipe commissionTable / reactivate status on a partial PATCH.
 export const CorporateUpdateValidationSchema = CorporateBaseSchema.partial().refine(
   data => noDuplicateLoanTypes.check(data.commissionTable),
   { message: noDuplicateLoanTypes.message, path: noDuplicateLoanTypes.path }

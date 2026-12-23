@@ -7,6 +7,8 @@ export interface ISession extends Document {
   ipAddress?: string;
   isValid: boolean;
   expiresAt: Date;
+  /** Last time the user was active (login / token refresh). Drives the idle timeout. */
+  lastActivityAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -19,6 +21,7 @@ const SessionSchema = new Schema<ISession>(
     ipAddress: { type: String },
     isValid: { type: Boolean, default: true },
     expiresAt: { type: Date, required: true },
+    lastActivityAt: { type: Date },
   },
   { timestamps: true }
 );

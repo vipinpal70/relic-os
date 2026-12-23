@@ -7,9 +7,23 @@ import Session from "./models/Session";
 const ACCESS_TOKEN_SECRET = process.env.JWT_ACCESS_SECRET || "relic_os_access_secret_key_long_and_secure_987654321";
 const REFRESH_TOKEN_SECRET = process.env.JWT_REFRESH_SECRET || "relic_os_refresh_secret_key_long_and_secure_987654321";
 
-const ACCESS_TOKEN_EXPIRY = "15m"; // 15 minutes
+if (process.env.NODE_ENV === "production" && (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET)) {
+  // The fallbacks above are public (they are in the source code): anyone could forge tokens
+  console.warn("[auth] JWT_ACCESS_SECRET / JWT_REFRESH_SECRET are not set. Set them in the production environment.");
+}
+
+const ACCESS_TOKEN_EXPIRY = "30m"; // 30 minutes
+const ACCESS_TOKEN_MAX_AGE_S = 30 * 60;
 const REFRESH_TOKEN_EXPIRY = "7d"; // 7 days
 export const SESSION_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000; // 7 days in ms
+
+/**
+ * Inactivity timeout. A session with no user activity for this long can no
+ * longer be refreshed, so the user has to sign in again. The client
+ * (SessionGuard) also logs out on its own after this much idle time.
+ * Keep in sync with IDLE_TIMEOUT_MS in components/providers/SessionGuard.tsx.
+ */
+export const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 /**
  * Team management permission: Admins, or any user tagged "admin" (case-insensitive).
@@ -83,13 +97,13 @@ export async function setAuthCookies(accessToken: string, refreshToken: string) 
   const domain = isProductionDomain ? ".relicwealth.in" : undefined;
   const sameSite = isProductionDomain ? "lax" : "strict";
 
-  // Set Access Token (15 mins)
+  // Set Access Token (30 mins)
   cookieStore.set("accessToken", accessToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production" || isProductionDomain,
     sameSite,
     domain,
-    maxAge: 15 * 60, // 15 mins in seconds
+    maxAge: ACCESS_TOKEN_MAX_AGE_S,
     path: "/",
   });
 
@@ -149,4 +163,62 @@ export async function getSessionUser() {
     console.error("Error in getSessionUser:", error);
     return null;
   }
+}
+
+/**
+ * Issues a fresh access + refresh token pair from the refreshToken cookie and
+ * marks the session as active. Fails (and invalidates the session) when the
+ * session has expired or has been idle for longer than IDLE_TIMEOUT_MS.
+ * Used by both the redirect (GET) and JSON (POST) refresh endpoints.
+ */
+export async function refreshSessionFromCookies(): Promise<
+  { ok: true } | { ok: false; reason: "missing" | "invalid" | "expired" | "idle" | "inactive" }
+> {
+  await dbConnect();
+  const cookieStore = await cookies();
+  const refreshToken = cookieStore.get("refreshToken")?.value;
+  if (!refreshToken) return { ok: false, reason: "missing" };
+
+  const decoded = verifyRefreshToken(refreshToken);
+  if (!decoded) return { ok: false, reason: "invalid" };
+
+  const session = await Session.findOne({
+    _id: decoded.sessionId,
+    userId: decoded.userId,
+    refreshToken,
+    isValid: true,
+  });
+  if (!session || session.expiresAt <= new Date()) return { ok: false, reason: "expired" };
+
+  // Older sessions have no lastActivityAt: their last refresh (updatedAt) is the best guess
+  const lastActivity = new Date(session.lastActivityAt || session.updatedAt || session.createdAt).getTime();
+  if (Date.now() - lastActivity > IDLE_TIMEOUT_MS) {
+    session.isValid = false;
+    await session.save();
+    await clearAuthCookies();
+    return { ok: false, reason: "idle" };
+  }
+
+  const user = await User.findById(decoded.userId);
+  if (!user || user.status !== "Active") return { ok: false, reason: "inactive" };
+
+  const tokenPayload: TokenPayload = {
+    userId: user._id.toString(),
+    sessionId: session._id.toString(),
+    email: user.email,
+    role: user.role,
+    name: user.name,
+  };
+  const newAccessToken = generateAccessToken(tokenPayload);
+  const newRefreshToken = generateRefreshToken({
+    userId: user._id.toString(),
+    sessionId: session._id.toString(),
+  });
+
+  session.refreshToken = newRefreshToken;
+  session.lastActivityAt = new Date();
+  await session.save();
+
+  await setAuthCookies(newAccessToken, newRefreshToken);
+  return { ok: true };
 }

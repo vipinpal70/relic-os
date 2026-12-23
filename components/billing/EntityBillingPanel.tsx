@@ -15,7 +15,7 @@ import {
 import { BillableLeadsTable } from "./BillableLeadsTable";
 import { InvoiceHistoryTable } from "./InvoiceHistoryTable";
 import { GenerateInvoiceModal } from "./GenerateInvoiceModal";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, todayYMD } from "@/lib/utils";
 
 const HISTORY_PAGE_SIZE = 10;
 
@@ -25,7 +25,7 @@ function monthStart(): string {
 }
 
 function todayStr(): string {
-  return new Date().toISOString().split("T")[0];
+  return todayYMD();
 }
 
 export function EntityBillingPanel({

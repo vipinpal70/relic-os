@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { CommissionTableEditor } from "@/components/commission/CommissionTableEditor";
 import { useParams, useRouter } from "next/navigation";
 import {
   useChannelPartnerDetails,
@@ -9,8 +10,7 @@ import {
   useChannelPartnerTransactions,
   useChannelPartnerCommissions
 } from "@/lib/hooks/useChannelPartners";
-import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, todayYMD } from "@/lib/utils";
 import {
   Loader2, Mail, Phone, MapPin, Calendar, ShieldCheck, UserCheck,
   Percent, ArrowUpDown, ChevronLeft, ChevronRight, Plus, Trash2,
@@ -612,228 +612,13 @@ function EditPartnerDrawer({ partner, updatePartner, onClose }: { partner: any; 
 }
 
 function CommissionTab({ partner, updatePartner }: { partner: any; updatePartner: any }) {
-  const { loanTypes } = useLoanTypes("Active");
-  const [rules, setRules] = useState<any[]>(partner.commissionTable);
-  const [updating, setUpdating] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-
-  const handleAddRow = () => {
-    setRules([
-      ...rules,
-      {
-        loanType: "",
-        commissionValue: 1.0,
-        commissionType: "Percentage",
-        effectiveFrom: new Date().toISOString().split("T")[0],
-        effectiveTo: "",
-        minAmount: 0,
-        maxAmount: 999999999,
-      },
-    ]);
-  };
-
-  const handleRemoveRow = (index: number) => {
-    setRules(rules.filter((_, i) => i !== index));
-  };
-
-  const handleRowChange = (index: number, field: string, value: any) => {
-    const updated = [...rules];
-    updated[index] = { ...updated[index], [field]: value };
-    setRules(updated);
-  };
-
-  const handleSave = async () => {
-    // Validate
-    setErrorMsg("");
-    setSaveSuccess(false);
-
-    const loanTypesSeen = new Set<string>();
-    for (let i = 0; i < rules.length; i++) {
-      const row = rules[i];
-      if (!row.loanType) {
-        setErrorMsg(`Row ${i + 1}: Loan product is required.`);
-        return;
-      }
-      if (loanTypesSeen.has(row.loanType.toLowerCase())) {
-        setErrorMsg(`Duplicate configurations are not allowed for "${row.loanType}".`);
-        return;
-      }
-      loanTypesSeen.add(row.loanType.toLowerCase());
-
-      if (row.commissionValue === undefined || row.commissionValue < 0) {
-        setErrorMsg(`Row ${i + 1}: Commission value must be 0 or greater.`);
-        return;
-      }
-      if (!row.effectiveFrom) {
-        setErrorMsg(`Row ${i + 1}: Effective From date is required.`);
-        return;
-      }
-      if (row.effectiveTo && row.effectiveFrom > row.effectiveTo) {
-        setErrorMsg(`Row ${i + 1}: Effective To date cannot be before Effective From.`);
-        return;
-      }
-    }
-
-    setUpdating(true);
-    try {
-      await updatePartner({
-        commissionTable: rules.map((r) => ({
-          ...r,
-          effectiveTo: r.effectiveTo || undefined,
-        })),
-      });
-      setSaveSuccess(true);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to update commission schema.");
-    } finally {
-      setUpdating(false);
-    }
-  };
-
   return (
-    <div className="card p-6 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="font-bold text-[#111827] text-base">Edit Commission Rules</h3>
-          <p className="text-sm text-[#6B7280]">
-            Customize commission calculations on case disbursements. Saving triggers recalculation of any open or disbursed cases.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleAddRow}
-          className="flex items-center justify-center gap-1.5 border border-[#E5E7EB] hover:bg-gray-50 px-3.5 py-2 rounded-xl text-xs font-bold text-[#4B5563] transition-all cursor-pointer"
-        >
-          <Plus size={15} />
-          <span>Add Product Rule</span>
-        </button>
-      </div>
-
-      {errorMsg && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl flex items-center gap-2">
-          <AlertCircle size={16} />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {saveSuccess && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold rounded-xl flex items-center gap-2">
-          <CheckCircle size={16} />
-          <span>Commission table updated successfully! Background recalculation triggered.</span>
-        </div>
-      )}
-
-      <div className="space-y-4">
-        {rules.map((row, idx) => (
-          <div key={idx} className="p-4 bg-gray-50/70 border border-[#ECEEF2] rounded-2xl relative flex flex-col gap-3">
-            <button
-              onClick={() => handleRemoveRow(idx)}
-              className="absolute top-3 right-3 text-gray-400 hover:text-red-500 transition-colors"
-            >
-              <Trash2 size={16} />
-            </button>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mr-6">
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Loan Product *</label>
-                <select
-                  value={row.loanType}
-                  onChange={(e) => handleRowChange(idx, "loanType", e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-[#E5E7EB] rounded-xl text-xs bg-white focus:outline-none"
-                >
-                  <option value="">Select product...</option>
-                  {loanTypes.map((lt) => (
-                    <option key={lt._id} value={lt.name}>
-                      {lt.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Payout Class</label>
-                <select
-                  value={row.commissionType}
-                  onChange={(e) => handleRowChange(idx, "commissionType", e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-[#E5E7EB] rounded-xl text-xs bg-white focus:outline-none"
-                >
-                  <option value="Percentage">Percentage (%)</option>
-                  <option value="Fixed">Fixed Amount (₹)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Commission Rate *</label>
-                <input
-                  type="number"
-                  step="any"
-                  value={row.commissionValue}
-                  onChange={(e) => handleRowChange(idx, "commissionValue", parseFloat(e.target.value))}
-                  className="w-full px-2.5 py-1.5 border border-[#E5E7EB] rounded-xl text-xs focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mr-6">
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Effective From *</label>
-                <input
-                  type="date"
-                  value={row.effectiveFrom ? row.effectiveFrom.split("T")[0] : ""}
-                  onChange={(e) => handleRowChange(idx, "effectiveFrom", e.target.value)}
-                  className="w-full px-2.5 py-1 border border-[#E5E7EB] rounded-xl text-xs font-mono focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Effective To</label>
-                <input
-                  type="date"
-                  value={row.effectiveTo ? row.effectiveTo.split("T")[0] : ""}
-                  onChange={(e) => handleRowChange(idx, "effectiveTo", e.target.value)}
-                  className="w-full px-2.5 py-1 border border-[#E5E7EB] rounded-xl text-xs font-mono focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Minimum Loan Amount</label>
-                <input
-                  type="number"
-                  value={row.minAmount}
-                  onChange={(e) => handleRowChange(idx, "minAmount", parseFloat(e.target.value))}
-                  className="w-full px-2.5 py-1.5 border border-[#E5E7EB] rounded-xl text-xs focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#6B7280] mb-1">Maximum Loan Amount</label>
-                <input
-                  type="number"
-                  value={row.maxAmount}
-                  onChange={(e) => handleRowChange(idx, "maxAmount", parseFloat(e.target.value))}
-                  className="w-full px-2.5 py-1.5 border border-[#E5E7EB] rounded-xl text-xs focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-        ))}
-
-        {rules.length === 0 && (
-          <div className="py-8 text-center text-[#9CA3AF] text-sm">
-            No custom rules configured. Click "Add Product Rule" to start.
-          </div>
-        )}
-      </div>
-
-      <div className="pt-4 border-t border-[#E5E7EB] flex justify-end">
-        <button
-          onClick={handleSave}
-          disabled={updating}
-          className="px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-sm"
-        >
-          {updating && <Loader2 size={16} className="animate-spin" />}
-          <span>Save Changes</span>
-        </button>
-      </div>
-    </div>
+    <CommissionTableEditor
+      title="Payable Commission Rules"
+      description="Commission paid to this partner on disbursed cases, per loan type. Saving recalculates open and disbursed cases."
+      rules={partner.commissionTable}
+      onSave={(commissionTable) => updatePartner({ commissionTable })}
+    />
   );
 }
 
@@ -1145,7 +930,7 @@ function TransactionsTab({ partnerId, stats }: { partnerId: string; stats: any }
   const [formData, setFormData] = useState({
     commissionId: "",
     amount: "",
-    paymentDate: new Date().toISOString().split("T")[0],
+    paymentDate: todayYMD(),
     paymentMode: "NEFT" as any,
     referenceNumber: "",
     remarks: "",
@@ -1173,7 +958,7 @@ function TransactionsTab({ partnerId, stats }: { partnerId: string; stats: any }
       setFormData({
         commissionId: "",
         amount: "",
-        paymentDate: new Date().toISOString().split("T")[0],
+        paymentDate: todayYMD(),
         paymentMode: "NEFT",
         referenceNumber: "",
         remarks: "",

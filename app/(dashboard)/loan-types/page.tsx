@@ -2,15 +2,53 @@
 import React, { useState } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
-import { Plus, Search, Loader2, Landmark } from "lucide-react";
+import { Plus, Search, Loader2, Landmark, Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
+import { useSession } from "@/components/providers/SessionProvider";
+import type { LoanType } from "@/lib/hooks/useLoanTypes";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function LoanTypesPage() {
-  const { loanTypes, isLoading, createLoanType, isCreating, updateLoanType } = useLoanTypes();
+  const { loanTypes, isLoading, createLoanType, isCreating, updateLoanType, isUpdating, deleteLoanType, isDeleting } =
+    useLoanTypes();
+  const { user } = useSession();
+  // Mirrors the API: Managers and above can add/rename, only Admins can delete
+  const canEdit = ["Super Admin", "Admin", "Manager"].includes(user?.role || "");
+  const canDelete = ["Super Admin", "Admin"].includes(user?.role || "");
   const [searchTerm, setSearchTerm] = useState("");
   const [newTypeName, setNewTypeName] = useState("");
   const [showModal, setShowModal] = useState(false);
+  // null = adding a new type; otherwise the type being renamed
+  const [editingType, setEditingType] = useState<LoanType | null>(null);
+  const [deletingType, setDeletingType] = useState<LoanType | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  const openCreate = () => {
+    setEditingType(null);
+    setNewTypeName("");
+    setErrorMsg("");
+    setShowModal(true);
+  };
+
+  const openEdit = (type: LoanType) => {
+    setEditingType(type);
+    setNewTypeName(type.name);
+    setErrorMsg("");
+    setShowModal(true);
+  };
+
+  const handleDelete = async () => {
+    if (!deletingType) return;
+    setDeleteError("");
+    try {
+      await deleteLoanType(deletingType._id);
+      toast.success(`"${deletingType.name}" deleted.`);
+      setDeletingType(null);
+    } catch (err: any) {
+      setDeleteError(err.message || "Failed to delete loan type");
+    }
+  };
 
   const filteredTypes = loanTypes.filter((t) =>
     t.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -21,7 +59,7 @@ export default function LoanTypesPage() {
       const nextStatus = currentStatus === "Active" ? "Inactive" : "Active";
       await updateLoanType({ id, status: nextStatus });
     } catch (err: any) {
-      alert(err.message || "Failed to update loan type status");
+      toast.error(err.message || "Failed to update loan type status");
     }
   };
 
@@ -30,11 +68,20 @@ export default function LoanTypesPage() {
     if (!newTypeName.trim()) return;
     setErrorMsg("");
     try {
-      await createLoanType(newTypeName);
+      if (editingType) {
+        if (newTypeName.trim() !== editingType.name) {
+          await updateLoanType({ id: editingType._id, name: newTypeName.trim() });
+          toast.success(`Renamed to "${newTypeName.trim()}". Leads and commission tables were updated.`);
+        }
+      } else {
+        await createLoanType(newTypeName.trim());
+        toast.success(`"${newTypeName.trim()}" added.`);
+      }
       setNewTypeName("");
+      setEditingType(null);
       setShowModal(false);
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to create loan type");
+      setErrorMsg(err.message || (editingType ? "Failed to rename loan type" : "Failed to create loan type"));
     }
   };
 
@@ -48,10 +95,7 @@ export default function LoanTypesPage() {
             <p className="text-sm text-[#6B7280]">Configure products offered by lenders and handled by partners.</p>
           </div>
           <button
-            onClick={() => {
-              setErrorMsg("");
-              setShowModal(true);
-            }}
+            onClick={openCreate}
             className="flex items-center justify-center gap-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2.5 rounded-xl font-medium transition-all shadow-sm hover:shadow"
           >
             <Plus size={18} />
@@ -122,7 +166,33 @@ export default function LoanTypesPage() {
                   </div>
 
                   <div className="mt-5 pt-3 border-t border-[#ECEEF2] flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#6B7280]">Status</span>
+                    <div className="flex items-center gap-1">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(type)}
+                          className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#2563EB] hover:bg-[#EFF6FF]"
+                          title="Rename"
+                          aria-label={`Rename ${type.name}`}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeletingType(type);
+                          }}
+                          className="p-1.5 rounded-lg text-[#6B7280] hover:text-red-600 hover:bg-red-50"
+                          title="Delete"
+                          aria-label={`Delete ${type.name}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
                     <button
                       type="button"
                       role="switch"
@@ -154,7 +224,7 @@ export default function LoanTypesPage() {
         {/* Add Modal */}
         <AnimatePresence>
           {showModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
               {/* Overlay */}
               <motion.div
                 initial={{ opacity: 0 }}
@@ -173,10 +243,12 @@ export default function LoanTypesPage() {
               >
                 <h3 className="text-lg font-bold text-[#111827] flex items-center gap-2">
                   <Landmark className="text-[#2563EB] w-5 h-5" />
-                  <span>Create New Loan Product</span>
+                  <span>{editingType ? "Rename Loan Product" : "Create New Loan Product"}</span>
                 </h3>
                 <p className="text-xs text-[#6B7280] mt-1">
-                  Configure a custom product category for CRM integration.
+                  {editingType
+                    ? "Leads and bank / partner / corporate commission rules using this name are updated too."
+                    : "Configure a custom product category for CRM integration."}
                 </p>
 
                 <form onSubmit={handleCreate} className="mt-4 space-y-4">
@@ -206,14 +278,68 @@ export default function LoanTypesPage() {
                     </button>
                     <button
                       type="submit"
-                      disabled={isCreating}
-                      className="px-4 py-2 text-sm bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-medium rounded-xl flex items-center gap-1.5 transition-all shadow-sm"
+                      disabled={isCreating || isUpdating}
+                      className="px-4 py-2 text-sm bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-medium rounded-xl flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-60"
                     >
-                      {isCreating && <Loader2 size={14} className="animate-spin" />}
-                      <span>Add Product</span>
+                      {(isCreating || isUpdating) && <Loader2 size={14} className="animate-spin" />}
+                      <span>{editingType ? "Save Name" : "Add Product"}</span>
                     </button>
                   </div>
                 </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Delete confirmation */}
+        <AnimatePresence>
+          {deletingType && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => !isDeleting && setDeletingType(null)}
+                className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 z-10 relative border border-[#E5E7EB]"
+              >
+                <h3 className="text-lg font-bold text-[#111827] flex items-center gap-2">
+                  <AlertTriangle className="text-red-500 w-5 h-5" />
+                  <span>Delete &quot;{deletingType.name}&quot;?</span>
+                </h3>
+                <p className="text-sm text-[#6B7280] mt-2">
+                  This cannot be undone. A loan type that is used by leads or commission rules cannot be deleted. Mark it
+                  Inactive instead.
+                </p>
+                {deleteError && (
+                  <p className="mt-3 p-3 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl">
+                    {deleteError}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-5">
+                  <button
+                    type="button"
+                    onClick={() => setDeletingType(null)}
+                    disabled={isDeleting}
+                    className="px-4 py-2 text-sm text-[#4B5563] hover:bg-gray-100 rounded-xl transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={isDeleting}
+                    className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                  >
+                    {isDeleting && <Loader2 size={14} className="animate-spin" />}
+                    <span>Delete</span>
+                  </button>
+                </div>
               </motion.div>
             </div>
           )}

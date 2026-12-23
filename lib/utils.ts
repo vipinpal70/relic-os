@@ -45,6 +45,25 @@ export function toYMD(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/**
+ * Calendar date (YYYY-MM-DD) in India time. Use this instead of
+ * toISOString().split("T")[0], which gives the UTC date and is a day behind
+ * between 00:00 and 05:30 IST — and the server clock may be UTC.
+ */
+export function istYMD(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Today's date (YYYY-MM-DD) in India time. */
+export function todayYMD(): string {
+  return istYMD(new Date());
+}
+
 /** Normalises a sheet date to YYYY-MM-DD, or "" when it cannot be read. */
 export function sheetDateToYMD(raw: string | undefined | null): string {
   const date = parseSheetDate(raw);
@@ -57,6 +76,32 @@ export function formatDate(date: string): string {
     month: "short",
     year: "numeric",
   });
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** "12 Dec 2026, 3:45 pm" — or just the date for legacy date-only values. */
+export function formatDateTime(value: string): string {
+  if (!value) return "";
+  if (DATE_ONLY.test(value)) return formatDate(value);
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** Stored value (ISO or YYYY-MM-DD) → <input type="datetime-local"> value in local time. */
+export function toDateTimeLocal(value: string | undefined | null): string {
+  if (!value) return "";
+  const d = DATE_ONLY.test(value) ? new Date(`${value}T00:00`) : new Date(value);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${toYMD(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function timeAgo(date: string): string {
@@ -161,10 +206,12 @@ export function formatLead(c: any): any {
     application_number: obj.applicationNumber || "",
     status: obj.status === "Pending" ? "Processing" : (obj.status || "New"),
     disbursed_amount: obj.disbursedAmount || 0,
-    approved_date: obj.approvedDate || "",
+    // Legacy leads only have approvedDate (YYYY-MM-DD); show it as the sanction date
+    sanctioned_date: obj.sanctionedDate || obj.approvedDate || "",
     disbursed_date: obj.disbursedDate || "",
     remarks: obj.remarks || "",
     created_at: obj.createdAt ? new Date(obj.createdAt).toISOString() : "",
+    updated_at: obj.updatedAt ? new Date(obj.updatedAt).toISOString() : "",
     created_by: obj.createdBy || "",
   };
 }

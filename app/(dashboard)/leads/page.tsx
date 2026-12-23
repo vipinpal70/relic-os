@@ -11,6 +11,7 @@ import { AddLeadModal } from "@/components/leads/AddLeadModal";
 import { useSession } from "@/components/providers/SessionProvider";
 import { PartnerLeadsView } from "@/components/partner/PartnerLeadsView";
 import { useLoanTypes } from "@/lib/hooks/useLoanTypes";
+import { todayYMD } from "@/lib/utils";
 
 export default function LeadsPage() {
   const { user } = useSession();
@@ -30,6 +31,7 @@ export default function LeadsPage() {
 function AdminLeadsPage() {
   const [leadsList, setLeadsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All");
   const [bankFilter, setBankFilter] = useState("All");
@@ -38,6 +40,7 @@ function AdminLeadsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
 
   const fetchLeads = async () => {
+    setLoadError(null);
     try {
       // The API returns 10 rows by default. Load everything so that filters,
       // export and pagination below all work on the complete list.
@@ -48,9 +51,12 @@ function AdminLeadsPage() {
         setLeadsList(list);
       } else {
         console.error("[fetchLeads] Fetch response failed:", res.status, res.statusText);
+        // Don't show a misleading "No leads found" when the request itself failed
+        setLoadError(res.status === 401 ? "Your session has expired. Please sign in again." : "Could not load leads.");
       }
     } catch (error) {
       console.error("[fetchLeads] Failed to load leads:", error);
+      setLoadError("Could not load leads. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -83,7 +89,7 @@ function AdminLeadsPage() {
 
   const filtered = useMemo(() => {
     if (!Array.isArray(leadsList)) return [];
-    return leadsList.filter((l) => {
+    const rows = leadsList.filter((l) => {
       const applicantName = l.applicant_name || "";
       const phone = l.phone || "";
       const appNumber = l.application_number || "";
@@ -98,6 +104,16 @@ function AdminLeadsPage() {
       const matchLoanType = loanTypeFilter === "All" || l.loan_type === loanTypeFilter;
       return matchSearch && matchStatus && matchBank && matchCorporate && matchLoanType;
     });
+    // Disbursed view: most recently disbursed first (then most recently updated).
+    // Every other view keeps the API order (newest created first).
+    if (status === "Disbursed") {
+      return [...rows].sort((a, b) => {
+        const byDate = (b.disbursed_date || "").localeCompare(a.disbursed_date || "");
+        if (byDate !== 0) return byDate;
+        return (b.updated_at || "").localeCompare(a.updated_at || "");
+      });
+    }
+    return rows;
   }, [leadsList, search, status, bankFilter, corporateFilter, loanTypeFilter]);
 
   // CSV Export — exports the currently filtered rows
@@ -113,7 +129,7 @@ function AdminLeadsPage() {
     const headers = [
       "Application Number", "Applicant Name", "Email", "Phone", "Loan Type",
       "Loan Amount", "Bank", "Channel Partner", "Corporate", "Assigned To", "Source",
-      "Status", "Disbursed Amount", "Approved Date", "Disbursed Date",
+      "Status", "Disbursed Amount", "Sanction Date", "Disbursed Date",
       "Remarks", "Created Date",
     ];
     const rows = filtered.map((l) => [
@@ -130,7 +146,7 @@ function AdminLeadsPage() {
       l.lead_source,
       l.status,
       l.disbursed_amount,
-      l.approved_date,
+      l.sanctioned_date ? new Date(l.sanctioned_date).toLocaleDateString("en-IN") : "",
       l.disbursed_date,
       l.remarks,
       l.created_at ? new Date(l.created_at).toLocaleDateString("en-IN") : "",
@@ -145,7 +161,7 @@ function AdminLeadsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `leads_export_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `leads_export_${todayYMD()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -195,7 +211,20 @@ function AdminLeadsPage() {
           loanTypes={uniqueLoanTypes}
         />
 
-        {loading ? (
+        {!loading && loadError ? (
+          <div className="card p-12 flex flex-col items-center justify-center gap-3 text-center">
+            <p className="text-sm text-red-600 font-medium">{loadError}</p>
+            <button
+              onClick={() => {
+                setLoading(true);
+                fetchLeads();
+              }}
+              className="px-4 py-2 bg-[#2563EB] text-white rounded-lg text-sm font-medium hover:bg-[#1D4ED8] transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="card p-12 flex flex-col items-center justify-center gap-4 text-center">
             <Loader2 className="w-8 h-8 text-[#2563EB] animate-spin" />
             <p className="text-sm text-[#474569] font-medium">Loading database leads...</p>
@@ -205,8 +234,8 @@ function AdminLeadsPage() {
             // Remount on filter change so the table goes back to page 1
             key={JSON.stringify([search, status, bankFilter, corporateFilter, loanTypeFilter])}
             leads={filtered}
-            onStatusChange={(id, newStatus) =>
-              setLeadsList((list) => list.map((l) => (l.id === id ? { ...l, status: newStatus } : l)))
+            onLeadUpdated={(updated) =>
+              setLeadsList((list) => list.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)))
             }
           />
         )}
