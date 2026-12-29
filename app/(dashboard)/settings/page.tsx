@@ -75,7 +75,6 @@ export default function SettingsPage() {
   // Stats & Sync log status
   const [lastSyncStatus, setLastSyncStatus] = useState("never");
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const [recordsImported, setRecordsImported] = useState(0);
 
   const [loadingConfig, setLoadingConfig] = useState(true);
@@ -149,7 +148,6 @@ export default function SettingsPage() {
         setIsActive(data.isActive || false);
         setLastSyncStatus(data.lastSyncStatus || "never");
         setLastSyncTime(data.lastSyncTime || null);
-        setLastSyncError(data.lastSyncError || null);
         setRecordsImported(data.recordsImportedInLastRun || 0);
       }
     } catch (error) {
@@ -202,7 +200,7 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        alert(`Sync complete! Successfully synced/updated ${data.count} leads.`);
+        alert(data.message);
         await fetchIntegrationSettings();
       } else {
         alert(data.error || "Sync failed. Make sure spreadsheet share settings allow read access.");
@@ -478,7 +476,7 @@ export default function SettingsPage() {
                             </p>
                           ) : (
                             <p className="leading-relaxed">
-                              Error detail: {lastSyncError || "Spreadsheet is not readable."}
+                              Sync failed. Please check the sheet settings.
                             </p>
                           )}
                         </div>

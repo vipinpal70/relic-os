@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { Loader2, Trash2, ArrowRightLeft, Check, AlertCircle } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { PAGE_SIZE, TablePagination } from "@/components/shared/TablePagination";
 
 export interface AdLeadItem {
   id: string;
@@ -23,10 +24,10 @@ interface AdLeadTableProps {
   leads: AdLeadItem[];
   onLeadMoved: (id: string) => void;
   onLeadDeleted: (id: string) => void;
+  onStatusChanged: (id: string, status: string) => void;
 }
 
-function StatusSelect({ leadId, initialStatus }: { leadId: string; initialStatus: string }) {
-  const [status, setStatus] = useState(initialStatus);
+function StatusSelect({ leadId, status, onStatusChanged }: { leadId: string; status: string; onStatusChanged: AdLeadTableProps["onStatusChanged"] }) {
   const [updating, setUpdating] = useState(false);
 
   const getStatusColor = (s: string) => {
@@ -61,7 +62,7 @@ function StatusSelect({ leadId, initialStatus }: { leadId: string; initialStatus
         body: JSON.stringify({ status: newStatus }),
       });
       if (res.ok) {
-        setStatus(newStatus);
+        onStatusChanged(leadId, newStatus);
       } else {
         const errData = await res.json();
         alert(errData.error || "Failed to update status.");
@@ -114,7 +115,13 @@ function StatusSelect({ leadId, initialStatus }: { leadId: string; initialStatus
   );
 }
 
-export function AdLeadTable({ leads, onLeadMoved, onLeadDeleted }: AdLeadTableProps) {
+export function AdLeadTable({ leads, onLeadMoved, onLeadDeleted, onStatusChanged }: AdLeadTableProps) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(leads.length / PAGE_SIZE));
+  // Clamp in case the list shrank (e.g. a lead was moved or deleted)
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const pageLeads = leads.slice(start, start + PAGE_SIZE);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -222,7 +229,7 @@ export function AdLeadTable({ leads, onLeadMoved, onLeadDeleted }: AdLeadTablePr
             </tr>
           </thead>
           <tbody>
-            {leads.map((lead, i) => (
+            {pageLeads.map((lead, i) => (
               <motion.tr
                 key={lead.id}
                 initial={{ opacity: 0 }}
@@ -244,7 +251,7 @@ export function AdLeadTable({ leads, onLeadMoved, onLeadDeleted }: AdLeadTablePr
                 <td className="text-[#374151]">{lead.bank || "—"}</td>
                 <td className="text-right font-semibold text-[#111827]">{formatCurrency(lead.loan_amount)}</td>
                 <td>
-                  <StatusSelect leadId={lead.id} initialStatus={lead.status} />
+                  <StatusSelect leadId={lead.id} status={lead.status} onStatusChanged={onStatusChanged} />
                 </td>
                 <td className="text-[#9CA3AF] text-xs">
                   {lead.created_at ? new Date(lead.created_at).toLocaleDateString("en-IN") : "—"}
@@ -299,10 +306,14 @@ export function AdLeadTable({ leads, onLeadMoved, onLeadDeleted }: AdLeadTablePr
         </div>
       )}
 
-      {/* Footer / Summary */}
-      <div className="px-4 py-3 border-t border-[#F3F4F6] flex items-center justify-between">
-        <p className="text-xs text-[#6B7280]">Total {leads.length} ad lead(s)</p>
-      </div>
+      <TablePagination
+        page={currentPage}
+        totalPages={totalPages}
+        start={start}
+        count={pageLeads.length}
+        total={leads.length}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

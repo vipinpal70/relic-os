@@ -4,8 +4,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { Eye, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Eye, Loader2 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { PAGE_SIZE, TablePagination } from "@/components/shared/TablePagination";
 
 interface Lead {
   id: string;
@@ -24,18 +25,6 @@ interface LeadTableProps {
   leads: Lead[];
   /** Called with the lead as saved by the server (status plus any dates it set). */
   onLeadUpdated: (lead: Lead & Record<string, any>) => void;
-}
-
-const PAGE_SIZE = 10;
-
-// First, last and the pages around the current one; "…" marks a gap
-function getPageItems(current: number, total: number): (number | "…")[] {
-  const items: (number | "…")[] = [];
-  for (let p = 1; p <= total; p++) {
-    if (p === 1 || p === total || Math.abs(p - current) <= 1) items.push(p);
-    else if (items[items.length - 1] !== "…") items.push("…");
-  }
-  return items;
 }
 
 export const LEAD_STATUS_OPTIONS = [
@@ -214,50 +203,14 @@ export function LeadTable({ leads, onLeadUpdated }: LeadTableProps) {
         </div>
       )}
 
-      {/* Pagination */}
-      <div className="px-4 py-3 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-[#6B7280]">
-          {leads.length === 0
-            ? "Showing 0 results"
-            : `Showing ${start + 1}–${start + pageLeads.length} of ${leads.length} results`}
-        </p>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setPage(currentPage - 1)}
-            disabled={currentPage === 1}
-            aria-label="Previous page"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-[#6B7280] hover:bg-[#F3F4F6] disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          {getPageItems(currentPage, totalPages).map((p, i) =>
-            p === "…" ? (
-              <span key={`gap-${i}`} className="px-1 text-xs text-[#9CA3AF]">…</span>
-            ) : (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPage(p)}
-                aria-current={p === currentPage ? "page" : undefined}
-                className={`min-w-7 h-7 px-1 rounded-md text-xs font-medium transition-colors ${p === currentPage ? "bg-[#2563EB] text-white" : "text-[#6B7280] hover:bg-[#F3F4F6]"
-                  }`}
-              >
-                {p}
-              </button>
-            )
-          )}
-          <button
-            type="button"
-            onClick={() => setPage(currentPage + 1)}
-            disabled={currentPage === totalPages}
-            aria-label="Next page"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-[#6B7280] hover:bg-[#F3F4F6] disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-      </div>
+      <TablePagination
+        page={currentPage}
+        totalPages={totalPages}
+        start={start}
+        count={pageLeads.length}
+        total={leads.length}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

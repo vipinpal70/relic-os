@@ -50,7 +50,7 @@ function AdminAdLeadsPage() {
 
   const fetchAdLeads = async () => {
     try {
-      const res = await fetch("/api/ad-leads");
+      const res = await fetch("/api/ad-leads?limit=10000"); // filtering and pagination need the complete list
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data : []);
@@ -94,6 +94,7 @@ function AdminAdLeadsPage() {
         // Refresh integration status & ad leads list
         await fetchIntegration();
         await fetchAdLeads();
+        alert(data.message);
       } else {
         alert(data.error || "Sync failed. Check settings/permissions.");
         await fetchIntegration();
@@ -108,6 +109,10 @@ function AdminAdLeadsPage() {
 
   const handleLeadRemoved = (id: string) => {
     setLeadsList((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleStatusChanged = (id: string, status: string) => {
+    setLeadsList((prev) => prev.map((item) => (item.id === id ? { ...item, status } : item)));
   };
 
   const uniqueBanks = useMemo(() => {
@@ -168,7 +173,7 @@ function AdminAdLeadsPage() {
       return `Google Sheets synced successfully at ${dateStr} • ${count} records imported to Ad Leads.`;
     }
 
-    return `Google Sheets sync failed: ${integration.lastSyncError || "Network error"}`;
+    return "Google Sheets sync failed";
   };
 
   return (
@@ -239,7 +244,10 @@ function AdminAdLeadsPage() {
           </div>
         ) : (
           <AdLeadTable
+            // Remount on filter change so the table goes back to page 1
+            key={JSON.stringify([search, status, bankFilter, corporateFilter, loanTypeFilter])}
             leads={filtered}
+            onStatusChanged={handleStatusChanged}
             onLeadMoved={handleLeadRemoved}
             onLeadDeleted={handleLeadRemoved}
           />
